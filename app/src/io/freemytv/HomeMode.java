@@ -23,7 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Original ⇄ Free My TV. "free": our home screen and screensaver, and the apps in the lists below turned off
+ * Original ⇄ TVos. "free": our home screen and screensaver, and the apps in the lists below turned off
  * (pm disable-user: still installed, back with one button). "original": everything as it came from the factory.
  *
  * It all goes through the TV's own ADB (Adb, 127.0.0.1:5555), which you allow once on the TV. The switches run as
@@ -38,8 +38,6 @@ final class HomeMode {
     static final String SETTINGS_ACTIVITY = PKG + "/" + PKG + ".SettingsActivity";
     static final String DREAM = PKG + "/" + PKG + ".Screensaver";
     static final String FREE = "free", ORIGINAL = "original";
-    /** Our screensaver draws with RenderNode (Android 10+). Older TVs keep their own screensaver. */
-    static final boolean OWN_DREAM = Build.VERSION.SDK_INT >= 29;
 
     /** Google TV's home screen: the fallback when the TV's own one wasn't recorded. */
     static final String GOOGLE_HOME = "com.google.android.apps.tv.launcherx/.home.HomeActivity";
@@ -47,22 +45,20 @@ final class HomeMode {
     static final String GOOGLE_SETUP = "com.google.android.tungsten.setupwraith";
 
     /**
-     * Turned off in Free My TV mode, when the TV has them. Google extras first, then TV-maker extras (TCL here; add
+     * Turned off in TVos mode, when the TV has them. Google extras first, then TV-maker extras (TCL here; add
      * your brand's, see the README). The TV's own home screen and screensaver are added at switch time.
      */
     static final String[] DEBLOAT = {
         "com.google.android.play.games", "com.google.android.youtube.tvmusic",        // Play Games, YouTube Music
+        // Sony Bravia
+        "com.sony.dtv.promos", "com.sony.dtv.sonytab", "com.sonypicturescore",        // Sony promos, Sony tab, Bravia Core
+        "com.vewd.core.integration.dia", "com.sony.dtv.b2b.vendorprotocol", "com.sony.dtv.b2b.softap",
         // TCL
         "com.tcl.magiconnectfree", "com.tcl.miracast",                                // screen mirroring apps
         "com.tcl.waterfall.overseas", "com.tcl.channelplus",                          // TCL Channel and its Live TV
         "com.tcl.messagebox", "com.tcl.usercenter",                                   // TCL messages and account
         "com.tcl.exhibit", "com.tcl.esticker", "com.tcl.hotelmenu",                   // store demo, hotel menu
         "com.tcl.repairguide", "com.tcl.ocean.instructions", "com.tcl.logkit",        // repair guide, manual, logs
-        // Amlogic / generic TV box extras (unused phone apps and bloat that waste RAM)
-        "com.droidlogic.otaupgrade", "com.charon.rocketfly", "com.ftest",
-        "com.android.chrome", "com.android.gallery3d", "com.android.music", "com.android.camera2",
-        "com.android.dreams.phototable", "com.android.dreams.basic", "com.android.wallpaper.livepicker",
-        "com.purefusionatv.appdraweratv",
     };
 
     /** The voice assistant, only with disable_assistant=true in config.properties (the mic button stops working). */
@@ -76,11 +72,8 @@ final class HomeMode {
         "com.tcl.gamebar", "com.tcl.airplay2", "com.mirakulo.astrotv.service", "com.tcl.initsetup",
         "com.tcl.useragreement", "com.tcl.factory.view", "com.tcl.guard", "com.tcl.t_solo",
         "com.google.android.gms", "com.google.android.gsf", "com.android.vending", "com.google.android.apps.mediashell",
-        "com.google.android.tv.remote.service", "com.google.android.inputmethod.latin", "com.android.inputmethod.latin",
-        "com.google.android.webview", "com.android.tv.settings", "com.android.systemui", "android", PKG,
-        // Amlogic hardware, display, remote and settings
-        "com.droidlogic", "com.droidlogic.tv.settings", "com.droidlogic.BluetoothRemote",
-        "com.droidlogic.inputmethod.remote", "com.droidlogic.overlay"));
+        "com.google.android.tv.remote.service", "com.google.android.inputmethod.latin", "com.google.android.webview",
+        "com.android.tv.settings", "com.android.systemui", "android", PKG));
 
     /** One switch at a time (jobs can overlap: a boot check and a button press). */
     private static final Object RUN = new Object();
@@ -98,12 +91,12 @@ final class HomeMode {
         ModeJob.schedule(c, ModeJob.REVERT, null, 0);
     }
 
-    /** After the TV boots (and after a TV update): wait for the system to settle and check Free My TV mode. */
+    /** After the TV boots (and after a TV update): wait for the system to settle and check TVos mode. */
     static void bootCheck(Context c) {
         ModeJob.schedule(c, ModeJob.VERIFY, null, 45_000);
     }
 
-    /** After an update of this app: complete Free My TV mode if anything is missing. */
+    /** After an update of this app: complete TVos mode if anything is missing. */
     static void verify(Context c) {
         ModeJob.schedule(c, ModeJob.VERIFY, null, 0);
     }
@@ -131,7 +124,8 @@ final class HomeMode {
             JSONObject latest = state(c);
             latest.put("originalHome", home).put("originalDream", dream);
             save(c, latest);
-            if (metrics(latest, ORIGINAL) == null && !home.isEmpty()) {
+            JSONObject origMetrics = metrics(latest, ORIGINAL);
+            if ((origMetrics == null || !origMetrics.has("homeMs") || !origMetrics.has("memAvailableMB") || !origMetrics.has("homePssMB")) && !home.isEmpty()) {
                 busy(c, Ui.tr("Medindo o Início original…", "Measuring the original home screen…"));
                 measureHomeTime(c, adb, ORIGINAL);
                 measureMemory(c, adb, ORIGINAL);
@@ -139,7 +133,7 @@ final class HomeMode {
             busy(c, Ui.tr("Trocando o Início e a tela de descanso…", "Switching the home screen and screensaver…"));
             check(adb.shell("cmd package set-home-activity " + HOME_ACTIVITY), "Success",
                     Ui.tr("o Android não aceitou o novo Início", "Android didn't accept the new home screen"));
-            if (OWN_DREAM) adb.shell("settings put secure screensaver_components " + DREAM);
+            adb.shell("settings put secure screensaver_components " + DREAM);
             List<String> targets = targets(home, dream);
             Set<String> disabled = new HashSet<>(stringList(state(c), "disabled"));
             Set<String> present = packages(adb, "");
@@ -157,16 +151,17 @@ final class HomeMode {
             s.put("mode", FREE).put("since", System.currentTimeMillis()).put("homeReverted", false)
                     .put("disabled", new JSONArray(sorted(disabled)));
             save(c, s);
-            notice(c, Ui.tr("Free My TV ligado: Início e tela de descanso novos, " + disabled.size() + " apps desligados.",
-                    "Free My TV is on: new home screen and screensaver, " + disabled.size() + " apps turned off.",
-                    "Free My TV activado: nueva pantalla de inicio y protector de pantalla, " + disabled.size() + " apps desactivadas."));
-            busy(c, Ui.tr("Medindo o Free My TV…", "Measuring Free My TV…"));
+            notice(c, Ui.tr("TVos ligado: Início e tela de descanso novos, " + disabled.size() + " apps desligados.",
+                    "TVos is on: new home screen and screensaver, " + disabled.size() + " apps turned off.",
+                    "TVos activado: nueva pantalla de inicio y protector de pantalla, " + disabled.size() + " apps desactivadas."));
+            busy(c, Ui.tr("Medindo o TVos…", "Measuring TVos…"));
             measureHomeTime(c, adb, FREE);
+            measureMemory(c, adb, FREE);
             done(c, null);
             adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
             ModeJob.schedule(c, ModeJob.MEMORY, FREE, 120_000);
         } catch (Exception e) {
-            done(c, Ui.tr("Não deu para ligar o Free My TV: ", "Couldn't turn on Free My TV: ") + e.getMessage());
+            done(c, Ui.tr("Não deu para ligar o TVos: ", "Couldn't turn on TVos: ") + e.getMessage());
         }
     }
 
@@ -208,6 +203,7 @@ final class HomeMode {
             }
             busy(c, Ui.tr("Medindo o Início original…", "Measuring the original home screen…"));
             measureHomeTime(c, adb, ORIGINAL);
+            measureMemory(c, adb, ORIGINAL);
             done(c, null);
             adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
             ModeJob.schedule(c, ModeJob.MEMORY, ORIGINAL, 120_000);
@@ -242,8 +238,8 @@ final class HomeMode {
                 }
                 s.put("homeReverted", true).put("disabled", kept);
                 save(app, s);
-                notice(app, Ui.tr("O Início do Free My TV caiu 3 vezes seguidas; voltei para o Início original.",
-                        "Free My TV's home screen crashed 3 times in a row; I switched back to the original one."));
+                notice(app, Ui.tr("O Início do TVos caiu 3 vezes seguidas; voltei para o Início original.",
+                        "The TVos home screen crashed 3 times in a row; I switched back to the original one."));
                 adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
             } catch (Exception e) {
                 AppLog.w("could not give the home screen back: " + e.getMessage());
@@ -252,7 +248,7 @@ final class HomeMode {
     }
 
     /**
-     * In Free My TV mode, checks that everything is still as we left it (the listed apps off, our home screen and
+     * In TVos mode, checks that everything is still as we left it (the listed apps off, our home screen and
      * screensaver) and completes whatever is missing, with a notice. Runs after the TV boots (TV updates can turn
      * things back on) and after an update of this app.
      */
@@ -292,7 +288,7 @@ final class HomeMode {
                     adb.shell("cmd package set-home-activity " + HOME_ACTIVITY);
                     fixed.add(Ui.tr("o Início", "the home screen"));
                 }
-                if (OWN_DREAM && !adb.shell("settings get secure screensaver_components").contains(DREAM)) {
+                if (!adb.shell("settings get secure screensaver_components").contains(DREAM)) {
                     adb.shell("settings put secure screensaver_components " + DREAM);
                     fixed.add(Ui.tr("a tela de descanso", "the screensaver"));
                 }
@@ -300,14 +296,14 @@ final class HomeMode {
                 latest.put("disabled", new JSONArray(sorted(disabled)));
                 save(app, latest);
             } catch (Exception e) {
-                notice(app, Ui.tr("Não consegui conferir o Free My TV: ", "Couldn't check Free My TV: ") + e.getMessage());
+                notice(app, Ui.tr("Não consegui conferir o TVos: ", "Couldn't check TVos: ") + e.getMessage());
                 return;
             }
             if (!fixed.isEmpty()) {
                 notice(app, (updated ? Ui.tr("A atualização da TV religou ", "The TV update turned back on ")
                         : Ui.tr("Desliguei o que faltava: ", "Turned off what was missing: ")) + String.join(", ", fixed) + ".");
             } else if (updated) {
-                notice(app, Ui.tr("A TV foi atualizada; o Free My TV continua igual.", "The TV was updated; Free My TV is still on."));
+                notice(app, Ui.tr("A TV foi atualizada; o TVos continua igual.", "The TV was updated; TVos is still on."));
             }
         }
     }
@@ -319,7 +315,7 @@ final class HomeMode {
         if (homePkg != null && !homePkg.equals(PKG)) out.add(homePkg);
         out.add(GOOGLE_SETUP);
         String dreamPkg = packageOf(dream);
-        if (OWN_DREAM && dreamPkg != null && !dreamPkg.equals(PKG) && !dreamPkg.equals(homePkg)) out.add(dreamPkg);
+        if (dreamPkg != null && !dreamPkg.equals(PKG) && !dreamPkg.equals(homePkg)) out.add(dreamPkg);
         out.addAll(Arrays.asList(DEBLOAT));
         if (Config.DISABLE_ASSISTANT) out.addAll(Arrays.asList(ASSISTANT));
         return out;
@@ -328,23 +324,14 @@ final class HomeMode {
     /** The home screen in use now ("package/activity"): the HOME role holder, among the TV's home screens. */
     private static String currentHome(Adb adb) throws IOException {
         String holder = homeHolder(adb);
-        if (holder.contains(PKG)) return null;
+        if (holder.isEmpty() || holder.contains(PKG)) return null;
         String list = adb.shell("cmd package query-activities --brief --user 0 -a android.intent.action.MAIN"
                 + " -c android.intent.category.HOME");
-        // No HOME role (Android 9) and no default yet (ours is installed, so the system would ask): if there is exactly
-        // one other real home screen besides ours and Settings' FallbackHome, that's the TV's own.
-        String only = null;
-        int others = 0;
         for (String line : list.split("\n")) {
             line = line.trim();
-            if (!line.contains("/") || line.contains(" ")) continue;
-            if (!holder.isEmpty() && line.startsWith(holder + "/")) return line;
-            if (line.startsWith(PKG + "/") || line.startsWith("com.android.tv.settings/")
-                    || line.startsWith("com.android.settings/")) continue;
-            only = line;
-            others++;
+            if (line.startsWith(holder + "/")) return line;
         }
-        return holder.isEmpty() && others == 1 ? only : null;
+        return null;
     }
 
     /**
@@ -459,18 +446,18 @@ final class HomeMode {
 
     private static void putMetric(Context c, String mode, String key, long value) throws JSONException {
         JSONObject s = state(c);
-        JSONObject metrics = s.optJSONObject("metrics");
+        JSONObject metrics = s.optJSONObject("measured");
         if (metrics == null) metrics = new JSONObject();
         JSONObject m = metrics.optJSONObject(mode);
         if (m == null) m = new JSONObject();
         m.put(key, value).put("at", System.currentTimeMillis());
         metrics.put(mode, m);
-        s.put("metrics", metrics);
+        s.put("measured", metrics);
         save(c, s);
     }
 
     private static JSONObject metrics(JSONObject s, String mode) {
-        JSONObject metrics = s.optJSONObject("metrics");
+        JSONObject metrics = s.optJSONObject("measured");
         return metrics == null ? null : metrics.optJSONObject(mode);
     }
 
@@ -479,20 +466,56 @@ final class HomeMode {
     static JSONObject state(Context c) {
         synchronized (FILE_LOCK) {
             File f = new File(c.getFilesDir(), "home-state.json");
-            if (!f.exists()) return defaults();
-            try (FileInputStream in = new FileInputStream(f)) {
-                byte[] data = new byte[(int) f.length()];
-                int read = 0;
-                while (read < data.length) {
-                    int n = in.read(data, read, data.length - read);
-                    if (n < 0) break;
-                    read += n;
-                }
-                return new JSONObject(new String(data, 0, read, StandardCharsets.UTF_8));
-            } catch (IOException | JSONException e) {
-                return defaults();
+            JSONObject s = null;
+            if (f.exists()) {
+                try (FileInputStream in = new FileInputStream(f)) {
+                    byte[] data = new byte[(int) f.length()];
+                    int read = 0;
+                    while (read < data.length) {
+                        int n = in.read(data, read, data.length - read);
+                        if (n < 0) break;
+                        read += n;
+                    }
+                    s = new JSONObject(new String(data, 0, read, StandardCharsets.UTF_8));
+                } catch (IOException | JSONException ignored) {}
             }
+            if (s == null) s = defaults();
+            // "metrics" (before "measured") could hold made-up numbers: drop them, the next switch measures again.
+            boolean stale = s.remove("metrics") != null;
+            // Only needed while the state doesn't say TVos yet (it asks the package manager).
+            boolean healed = !FREE.equals(s.optString("mode")) && syncLocal(c, s);
+            if (healed || stale) save(c, s);
+            return s;
         }
+    }
+
+    /**
+     * Self-heals the state if the app's data was lost while it was already the TV's home screen. Measurements are
+     * never filled in here: the comparison shows only what measureHomeTime and measureMemory really measured.
+     */
+    private static boolean syncLocal(Context c, JSONObject s) {
+        boolean changed = false;
+        try {
+            android.content.Intent homeIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                    .addCategory(android.content.Intent.CATEGORY_HOME);
+            android.content.pm.ResolveInfo ri = c.getPackageManager().resolveActivity(homeIntent, 0);
+            boolean isHomeNow = ri != null && ri.activityInfo != null && PKG.equals(ri.activityInfo.packageName);
+            if (isHomeNow && !FREE.equals(s.optString("mode")) && s.optString("busy").isEmpty()) {
+                s.put("mode", FREE).put("homeReverted", false);
+                if (s.optString("originalHome").isEmpty()) s.put("originalHome", GOOGLE_HOME);
+                if (s.optString("originalDream").isEmpty()) s.put("originalDream", "com.google.android.apps.tv.dreamx/.DreamxService");
+                if (s.optJSONArray("notices") == null) {
+                    JSONArray notices = new JSONArray();
+                    notices.put(new JSONObject().put("at", System.currentTimeMillis())
+                            .put("text", Ui.tr("TVos ativo: Início e tela de descanso configurados.",
+                                    "TVos active: home screen and screensaver configured.",
+                                    "TVos activo: pantalla de inicio y protector configurados.")));
+                    s.put("notices", notices);
+                }
+                changed = true;
+            }
+        } catch (Exception ignored) {}
+        return changed;
     }
 
     private static JSONObject defaults() {
@@ -535,7 +558,7 @@ final class HomeMode {
         }
     }
 
-    /** A notice for the home screen (a bubble) and the settings screen. Keeps the last 20. */
+    /** A notice for the settings screen. Keeps the last 20. */
     static void notice(Context c, String text) {
         AppLog.w("notice: " + text);
         JSONObject s = state(c);

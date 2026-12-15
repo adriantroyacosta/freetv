@@ -82,28 +82,24 @@ def font(px, weight=600):
     return f
 
 
-def banner(w=640, h=360):
+def wordmark(w, h, text_h):
+    """The TV apps' logo: just "TVos" in white on black, nothing else."""
     s = 4
-    img = gradient(w * s, h * s, angle=20).convert("RGBA")
-    m = mark(int(h * 0.5 * s), bg=False)
+    img = Image.new("RGBA", (w * s, h * s), (0, 0, 0, 255))
     d = ImageDraw.Draw(img)
-    f = font(int(h * 0.15 * s), 650)
-    text = "Free My TV"
-    box = d.textbbox((0, 0), text, font=f)
-    gap = int(w * 0.02 * s)
-    total = m.width + gap + (box[2] - box[0])
-    x = (w * s - total) // 2
-    img.alpha_composite(m, (x, int((h * s - m.height) / 2)))
+    f = font(int(text_h * s), 600)
+    box = d.textbbox((0, 0), "TVos", font=f)
+    x = (w * s - (box[2] - box[0])) // 2 - box[0]
     y = (h * s - (box[3] - box[1])) // 2 - box[1]
-    d.text((x + m.width + gap - box[0], y), text, font=f, fill=(255, 255, 255, 255))
+    d.text((x, y), "TVos", font=f, fill=(255, 255, 255, 255))
     return img.resize((w, h), Image.LANCZOS)
 
 
 if __name__ == "__main__":
-    res = os.path.join(ROOT, "app/res/drawable-nodpi")
+    res = os.path.join(ROOT, "core/res/drawable-nodpi")
     os.makedirs(res, exist_ok=True)
-    mark(192).save(os.path.join(res, "icon.png"))
-    banner().save(os.path.join(res, "banner.png"))
+    wordmark(192, 192, 52).save(os.path.join(res, "icon.png"))
+    wordmark(640, 360, 120).save(os.path.join(res, "banner.png"))
     site = os.path.join(ROOT, "docs/assets")
     os.makedirs(site, exist_ok=True)
     mark(512).save(os.path.join(site, "icon-512.png"))

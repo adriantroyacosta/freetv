@@ -3,40 +3,35 @@ package io.freemytv;
 import android.service.dreams.DreamService;
 
 /**
- * The Free My TV screensaver (enabled in Free My TV mode via `settings put secure screensaver_components`). The system
- * still decides when it starts and when the TV turns off (e.g. after 10 min idle, then 2 h later), as before: the app
- * doesn't change those timings. Any key exits.
+ * The screensaver (turned on in TVos mode via `settings put secure screensaver_components`): ClockDream. The system
+ * still decides when it starts and when the TV turns off. Any key exits.
  */
 public class Screensaver extends DreamService {
-    private DreamView view;
+    private ClockDream clock;
 
     @Override public void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (!HomeMode.OWN_DREAM) {   // Android 9 and older: DreamView needs RenderNode (Android 10+)
-            finish();
-            return;
-        }
         Watchdog.install(this);
         Ui.init(this);
         setInteractive(false);
         setFullscreen(true);
         setScreenBright(true);
-        view = new DreamView(this);
-        setContentView(view);
+        clock = new ClockDream(this);
+        setContentView(clock);
     }
 
     @Override public void onDreamingStarted() {
         super.onDreamingStarted();
-        if (view != null) view.start();
+        clock.start();
     }
 
     @Override public void onDreamingStopped() {
-        if (view != null) view.stop();
+        if (clock != null) clock.stop();
         super.onDreamingStopped();
     }
 
     @Override public void onDetachedFromWindow() {
-        if (view != null) view.stop();
+        if (clock != null) clock.stop();
         super.onDetachedFromWindow();
     }
 }
