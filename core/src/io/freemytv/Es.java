@@ -18,17 +18,12 @@ final class Es {
 
     static {
         // Home screen
-        put("For You", "Para ti");
         put("Live TV", "TV en vivo");
         put("HDMI Inputs", "Entradas HDMI");
-        put("Settings", "Configuración");
         put("All Apps", "Todas las apps");
         put("Home Settings", "Ajustes de inicio");
         put("TV Settings", "Ajustes de la TV");
-        put("Inputs", "Entradas");
-        put("Shortcuts", "Accesos directos");
         put("Couldn't open ", "No se pudo abrir ");
-        put("Series", "Serie");
         put("Move", "Mover");
         put("Remove from Home", "Borrar del inicio");
         put("Uninstall", "Desinstalar");
@@ -40,16 +35,6 @@ final class Es {
         put("The TVos home screen ran into a problem.\nGoing back to the TV's original home screen…",
                 "La pantalla de inicio de TVos tuvo un problema.\nRegresando a la pantalla de inicio original de la TV…");
 
-        // Weather and prices
-        put("Weather", "Clima");
-        put("No weather data right now.", "Sin datos del clima por ahora.");
-        put("Sunrise ", "Amanecer ");
-        put("Sunset ", "Atardecer ");
-        put("Crypto", "Criptomonedas");
-        put("24h change", "variación en 24 h");
-        put("prices from ", "precios de ");
-        put("Dollar", "Dólar");
-
         // Settings
         put("Your TV's home screen and screensaver", "Pantalla de inicio y protector de pantalla de tu TV");
         put("Home Screen", "Pantalla de inicio");
@@ -60,12 +45,6 @@ final class Es {
         put("Press OK again", "Presiona OK otra vez");
         put("Done", "Listo");
         put("On the TV: tick “Always allow” and press OK.", "En la TV: marca “Permitir siempre” y presiona OK.");
-        put("RECOMMENDATIONS", "RECOMENDACIONES");
-        put("No TMDB key: see the README (config.properties).", "Sin clave de TMDB: consulta el README (config.properties).");
-        put("Error: ", "Error: ");
-        put("Fetching titles…", "Buscando títulos…");
-        put("This product uses the TMDB API but is not endorsed or certified by TMDB.",
-                "Este producto usa la API de TMDB, pero TMDB no lo respalda ni lo certifica.");
         put("COMPARISON", "COMPARACIÓN");
         put("Home button", "Botón Inicio");
         put("Free memory", "Memoria libre");

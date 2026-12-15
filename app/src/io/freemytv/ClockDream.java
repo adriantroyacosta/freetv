@@ -11,7 +11,7 @@ import android.view.View;
 import java.util.Random;
 
 /**
- * The minimal screensaver (home_style=minimal): the time and date on black, moved to another spot every minute so
+ * The screensaver: the time and date on black, moved to another spot every minute so
  * nothing stays burnt into the screen. No photos, no network, nothing else.
  */
 final class ClockDream extends View {

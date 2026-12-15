@@ -6,7 +6,7 @@ import android.graphics.RectF;
 
 /**
  * The menu that opens when OK is held on an app: a dark panel under it (or above it, near the bottom of the screen).
- * It only draws and keeps the selection; MinimalView handles the keys and does what was chosen.
+ * It only draws and keeps the selection; HomeView handles the keys and does what was chosen.
  */
 final class AppMenu {
     static final int MOVE = 0, REMOVE = 1, UNINSTALL = 2, ADD = 3;

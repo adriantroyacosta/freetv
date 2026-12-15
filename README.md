@@ -1,170 +1,124 @@
 <div align="center">
 
-<img src="docs/assets/icon-512.png" width="96" alt="">
+# TVos
 
-# Free My TV
+**A fast, ad-free home screen for your TV.**
 
-**A fast, ad-free home screen for Google TV.**
-
-Trending picks from your own apps, the weather at a glance, and a look that follows the sunset.<br>
-Open source. Built with Claude Code. One button to undo.
-
-[**freemytv.io**](https://freemytv.io) · [Install](#install) · [Any TV](#any-tv) · [Make it yours](#make-it-yours)
-
-<img src=".github/preview.webp" width="880" alt="The Free My TV home screen: a glass shelf of apps, trending picks, and a drawer with the weather and crypto prices">
+A clock, your apps and your HDMI inputs. Nothing else. Open source, one button to undo.
 
 </div>
 
+## Two versions
+
+| | TVos | TVos Lite |
+|---|---|---|
+| For | Google TV and Android TV | Fire TV sticks and Android TV boxes |
+| Needs | Android 12 or newer | Android 5.1 or newer |
+| Build | `./build.sh` → `FreeMyTV.apk` (1 MB) | `./build.sh lite` → `FreeMyTVLite.apk` (0.1 MB) |
+| Home screen | The same | The same, without animations |
+| Settings screen, screensaver, promo apps turned off | Yes | No |
+
+Both share the same home screen ([`core/`](core)), so they look and work alike.
+
 ## What you get
 
-- **No ads.** No sponsored rows, banners or autoplaying promos. Not one.
-- **Your apps, front and center.** The streaming apps you actually use, on a glass shelf.
-- **Trending, not sponsored.** Three fresh picks every hour from what's trending this week and the latest releases, only from apps you already have. Movies and Shows get their own tabs.
-- **Weather and markets, one press away.** The hour-by-hour forecast, sunrise and sunset, and live crypto prices.
-- **Light by day, dark by night.** It follows your city's real sunset, the way your phone does.
-- **A screensaver to match.** Full-screen photos of the picks with a big glass clock.
-- **Fast.** 60 fps, every frame in 16.6 ms, on the TV's own chip. The home screen uses 96 MB of memory instead of 242 MB (−60%).<br><sub>Measured on a 98″ TCL Google TV running Android 14.</sub>
-- **Safe.** No root. Nothing is uninstalled unless you ask for it. One button brings back the factory home screen.
+- **No ads.** No sponsored rows, banners or autoplaying promos.
+- **Your apps, in your order.** Hold OK on an app to move it, remove it from the home screen or uninstall it. In *All Apps*, hold OK to add one. *Restore Home Apps* brings the first list back.
+- **Inputs at hand.** Every HDMI input with your own name for it, and a green dot when its device is on.
+- **More free memory.** Apps left in the background are closed when you come back to the home screen.
+- **Safe.** No root. Nothing is uninstalled unless you ask for it.
+- In English, Spanish and Portuguese.
 
 ## Install
 
-About ten minutes. You need a Google TV or Android TV (Android 12 or newer) and a computer on the same Wi-Fi.
+You need a computer on the same Wi-Fi, with a JDK (17+), the Android SDK command-line tools (build-tools 34, platform android-34) and adb. On a Mac:
 
-### The easy way: Claude Code
+```bash
+brew install --cask temurin android-commandlinetools android-platform-tools
+sdkmanager "build-tools;34.0.0" "platforms;android-34"
+```
 
-1. **On the TV**, turn on developer mode: Settings → System → About → press *Android TV OS build* 7 times. Then Settings → System → Developer options → turn on **USB debugging**. Write down the TV's IP address (Settings → Network & Internet).
-2. **On your computer**, get the code:
-   ```bash
-   git clone https://github.com/simbasjungles/free-my-tv && cd free-my-tv
-   ```
-3. **Open [Claude Code](https://claude.com/claude-code) in that folder** and say:
-   > Install Free My TV on my TV at 192.168.1.50. I live in Lisbon.
+On Linux, get OpenJDK 17, Android's command-line tools and adb from your package manager, then run the same `sdkmanager` line. On Windows, use WSL. Then:
 
-   It installs the tools it needs, builds the app and puts it on your TV. Swap in your TV's IP and your city.
-4. **On the TV**, open *Free My TV* → *Home Screen* → *Free My TV*, and accept the debugging prompt (tick *Always allow*).
+```bash
+git clone https://github.com/adriantroyacosta/freetv && cd freetv
+```
 
-### The manual way
+Or open the folder in [Claude Code](https://claude.com/claude-code) and say *"Install TVos on my TV at 192.168.1.50"*: [CLAUDE.md](CLAUDE.md) tells it how.
 
-1. **On the TV**, do step 1 above.
-2. **Tools:** a JDK (17+), the Android SDK command-line tools (build-tools 34, platform android-34) and adb. On a Mac:
-   ```bash
-   brew install --cask temurin android-commandlinetools android-platform-tools
-   sdkmanager "build-tools;34.0.0" "platforms;android-34"
-   ```
-   On Linux, get OpenJDK 17, Android's command-line tools and adb from your package manager, then run the same `sdkmanager` line. On Windows, use WSL.
-3. **Build:**
+### TVos (Google TV, Android TV)
+
+1. **On the TV**, turn on developer mode: Settings → System → About → press *Android TV OS build* 7 times. Then Settings → System → Developer options → turn on **USB debugging**.
+2. **On the computer**, with your TV's IP address:
    ```bash
    ./build.sh
-   ```
-   The first run creates `config.properties`. Set your city and your [TMDB key](#the-tmdb-key) there, then run it again.
-4. **Install:**
-   ```bash
    adb connect 192.168.1.50:5555
    adb install -r FreeMyTV.apk
    ```
-   On TCL TVs, also let it run in the background (TCL blocks it by default, and the switch never starts):
+   On TCL TVs, also let it run in the background: `adb shell appops set io.freemytv AUTO_START allow`
+3. **On the TV**, open *TVos* → *Home Screen* → *TVos*, and accept the debugging prompt (tick *Always allow*). Leave debugging on: TVos uses it to switch and to free memory.
+
+### TVos Lite on a Fire TV stick
+
+1. **On the Fire TV:** Settings → My Fire TV → Developer options → turn on **ADB debugging**.
+2. **On the computer:**
    ```bash
-   adb shell appops set io.freemytv AUTO_START allow
+   ./build.sh lite
+   adb connect 192.168.1.50:5555
+   adb install -r FreeMyTVLite.apk
+   adb shell pm grant io.freemytv.lite android.permission.READ_LOGS
    ```
-5. **On the TV**, open *Free My TV* → *Home Screen* → *Free My TV*.
+3. **On the Fire TV**, open *TVos* once. From then on the Home button opens it. Fire OS allows no other home screen, so TVos Lite covers Amazon's; this was written for Fire OS 5 and may not work on newer versions.
 
-## Settings
+### TVos Lite on a TV box
 
-Everything lives in `config.properties`, created by the first build:
-
-| Key | What it does | Default |
-|---|---|---|
-| `tmdb_key` | Your free TMDB key, for the picks | empty |
-| `tmdb_region` | Your country (two letters): which titles are on which app | `US` |
-| `latitude`, `longitude` | Your city, for the weather and the sunset | New York |
-| `city` | The name on the weather card | `Weather` |
-| `language` | `auto` (follows the TV), `en` or `pt` | `auto` |
-| `currency` | Crypto prices in `USD`, `EUR`, `BRL`… | `USD` |
-| `temperature` | `C`, `F` or `auto` | `auto` |
-| `disable_assistant` | Also turn off Google Assistant | `false` |
-
-On the TV, hold OK on an app to move it, remove it from the home screen or uninstall it; in *All Apps*, hold OK to add it to the home screen. That order is kept on the TV and wins over `shelf_apps` until you choose *Restore Home Apps* in the TVos settings.
-
-Changed something? Run `./build.sh` and install again. Keep `freemytv.keystore`: updates are signed with it.
-
-### The TMDB key
-
-Free, and it takes two minutes: create an account at [themoviedb.org](https://www.themoviedb.org/signup), then open [Settings → API](https://www.themoviedb.org/settings/api) and request a developer key. Paste the *API Read Access Token* (or the *API Key*) after `tmdb_key=`. It's your key: `config.properties` stays out of git.
+1. Turn on debugging as on Google TV, then `./build.sh lite`, `adb connect` and `adb install -r FreeMyTVLite.apk`.
+2. **On the box**, open *TVos* once, press Home and choose *TVos* → *Always*.
 
 ## Going back
 
-On the TV: *Free My TV* → *Home Screen* → *Original*. The factory home screen, screensaver and every app come back exactly as they were. If the new home screen ever crashes three times in five minutes, it switches back by itself.
+- **TVos:** *TVos* → *Home Screen* → *Original*. The factory home screen, screensaver and every app come back. If the home screen ever crashes three times in five minutes, it switches back by itself. To remove it for good, switch to *Original* first, then uninstall it.
+- **TVos Lite:** uninstall it.
 
-To remove it for good, switch to *Original* first, then uninstall *Free My TV* (Settings → Apps).
+## Settings
 
-## What it changes
+In `config.properties`, created by the first build. All optional:
 
-- It becomes the home screen and the screensaver.
-- It turns off, without uninstalling:
-  - the stock home screen and screensaver, with the remote shortcuts they run on some TVs (like the Netflix button on TCL);
-  - Google TV's recovery home, Play Games and YouTube Music;
-  - on TCL TVs, the TCL Channel, messages, store demo, hotel menu, manuals, mirroring and logging apps;
-  - Google Assistant, only with `disable_assistant=true`.
-- Picture, sound, inputs, remote pairing, Google services and the Play Store are on a protected list, checked before every change.
+| Key | What it does | Default |
+|---|---|---|
+| `language` | `auto` (follows the TV), `en`, `es` or `pt` | `auto` |
+| `shelf_apps` | The home screen's apps, in order | the streaming apps you have |
+| `lite_shelf_apps` | The same, for TVos Lite | the streaming apps you have |
+| `shelf_max` | How many apps fit on the home screen | `12` |
+| `input_names` | Your names for the HDMI inputs, like `1:Nintendo,3:PS5` | the TV's |
+| `disable_assistant` | Also turn off Google Assistant (TVos only) | `false` |
 
-## Any TV
+Changed something? Build and install again. Keep `freemytv.keystore`: updates are signed with it.
 
-Free My TV runs on Google TV and Android TV: TCL, Sony, Hisense, Philips, Xiaomi and more, plus streamers like Chromecast with Google TV, the Google TV Streamer, onn 4K and NVIDIA Shield.
+## What TVos changes
 
-**Samsung, LG or any other TV:** plug a Google TV streamer into HDMI and free that one. Same steps, same home screen.
+- It becomes the home screen and the screensaver (a clock that moves every minute).
+- It turns off, without uninstalling: the stock home screen and screensaver, Google TV's recovery home, Play Games, YouTube Music, and the promo, demo and store apps of Sony and TCL (`DEBLOAT` in [`HomeMode.java`](app/src/io/freemytv/HomeMode.java)).
+- Picture, sound, inputs, remote pairing, Google services and the Play Store are on a protected list (`PROTECTED` in the same file), checked before every change.
 
-**A different brand or model:** ask Claude. Free My TV is made to be adapted by AI. Open the folder in Claude Code and say *"set it up for my Sony"*: it reads your TV, finds its home screen and its promo apps, updates the lists below and walks you through a test. [CLAUDE.md](CLAUDE.md) tells it how.
-
-| What | Where |
-|---|---|
-| Apps to turn off | `DEBLOAT` in [`HomeMode.java`](app/src/io/freemytv/HomeMode.java) |
-| Apps never to touch | `PROTECTED` in the same file |
-| Apps on the shelf | `SHELF` in [`HomeApps.java`](app/src/io/freemytv/HomeApps.java) |
-| Your brand's live TV app | `LIVE_TV_APPS` in the same file |
-
-## Make it yours
-
-It's your code, and Claude Code finds its way around it. Try:
-
-- *"Add Crunchyroll to the shelf."*
-- *"Show the prices in euros."*
-- *"Add Spanish."*
-- *"Switch to the night look an hour after sunset."*
+TVos Lite turns nothing off.
 
 ## How it works
 
-- **A plain Android app, no Gradle, no libraries.** [`build.sh`](build.sh) runs aapt2 → javac → d8 → zipalign → apksigner and makes a 2 MB APK.
-- **It uses the TV's own ADB, from inside the TV.** The app connects to `127.0.0.1:5555` with its own key (that's the *Allow USB debugging?* prompt) and runs the same commands you would: `cmd package set-home-activity`, `settings put secure screensaver_components`, `pm disable-user`. Nothing listens to the network.
-- **Drawn by hand on one Canvas**, with Android 13 shaders for the frosted glass and the sky (plain fills on Android 12).
-- **A safety net.** A watchdog in a separate process brings back the stock home screen after three crashes in five minutes, and a boot check keeps your choice after TV updates.
-- **Data** from TMDB (trending titles, new releases and which app streams what in your country), Open-Meteo (forecast, sunrise and sunset) and Binance (24-hour prices).
-
-| File | What it is |
-|---|---|
-| [`HomeView.java`](app/src/io/freemytv/HomeView.java) | The home screen |
-| [`HomeMode.java`](app/src/io/freemytv/HomeMode.java) | Switching between Free My TV and Original |
-| [`Adb.java`](app/src/io/freemytv/Adb.java) | The TV's own ADB, from inside the TV |
-| [`Recs.java`](app/src/io/freemytv/Recs.java) | The picks (TMDB) |
-| [`HomeData.java`](app/src/io/freemytv/HomeData.java) | Weather and prices |
-| [`HomeApps.java`](app/src/io/freemytv/HomeApps.java) | The shelf, inputs and All Apps |
-| [`DreamView.java`](app/src/io/freemytv/DreamView.java) | The screensaver |
-| [`SettingsActivity.java`](app/src/io/freemytv/SettingsActivity.java) | The settings screen (the app's icon) |
-| [`Watchdog.java`](app/src/io/freemytv/Watchdog.java) | The safety net |
-
-The website ([freemytv.io](https://freemytv.io)) is in [`docs/`](docs): plain HTML, CSS and JS on GitHub Pages.
+- **Plain Android apps, no Gradle, no libraries.** [`build.sh`](build.sh) runs aapt2 → javac → d8 → zipalign → apksigner.
+- **[`core/`](core)** is the home screen, drawn by hand on one Canvas. **[`app/`](app)** adds the settings, the screensaver and the switch. **[`lite/`](lite)** adds the Home button on Fire TV.
+- **TVos uses the TV's own ADB, from inside the TV:** it connects to `127.0.0.1:5555` with its own key and runs the same commands you would. Nothing listens to the network.
 
 ## Privacy
 
-No accounts, no analytics, no tracking. The app only talks to TMDB, Open-Meteo (with the coordinates you set) and Binance. Your settings stay on your computer and your TV.
+No accounts, no analytics, no tracking, and no internet: neither version talks to any server.
 
 ## Credits
 
-- Built with [Claude Code](https://claude.com/claude-code).
-- This product uses the TMDB API but is not endorsed or certified by [TMDB](https://www.themoviedb.org/).
-- Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Prices from the [Binance](https://www.binance.com/) public API.
-- Icons: [Material Symbols](https://fonts.google.com/icons) (Apache 2.0). Font: [Inter](https://rsms.me/inter/) (SIL OFL 1.1). Coin logos: [cryptocurrency-icons](https://github.com/spothq/cryptocurrency-icons) (CC0).
-- Not affiliated with Google, TCL or any streaming service. App names and logos belong to their owners.
+- Built with [Claude Code](https://claude.com/claude-code), from [Free My TV](https://github.com/simbasjungles/free-my-tv).
+- Icons: [Material Symbols](https://fonts.google.com/icons) (Apache 2.0). Font: [Inter](https://rsms.me/inter/) (SIL OFL 1.1).
+- Not affiliated with Google, Amazon, Sony, TCL or any streaming service. App names belong to their owners.
 
 ## License
 
-[MIT](LICENSE). Fork it, change it, ship it.
+[MIT](LICENSE).

@@ -5,7 +5,6 @@ import static io.freemytv.ShelfOrder.arrange;
 import static io.freemytv.ShelfOrder.decode;
 import static io.freemytv.ShelfOrder.encode;
 import static io.freemytv.ShelfOrder.remove;
-import static io.freemytv.ShelfOrder.target;
 
 import java.util.Arrays;
 import java.util.List;
@@ -20,12 +19,6 @@ public final class ShelfOrderTest {
         eq(remove(list("a"), "a"), list());
         eq(add(list("a", "b"), "c"), list("a", "b", "c"));
         eq(add(list("a", "b"), "a"), list("b", "a"));
-        eq(target(0, -1, 0, 5, 5), 0);
-        eq(target(1, 1, 0, 5, 5), 2);
-        eq(target(4, 1, 0, 5, 8), 4);    // stays within the row
-        eq(target(4, 0, 1, 5, 8), 7);    // shorter second row: its last place
-        eq(target(6, 0, -1, 5, 8), 1);
-        eq(target(6, 0, 1, 5, 8), 6);
         eq(decode(encode(list("a", "b"))), list("a", "b"));
         eq(decode(""), list());
         System.out.println("OK");

@@ -13,14 +13,21 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 
+import io.freemytv.Device;
+import io.freemytv.HomeView;
+import io.freemytv.Ui;
+
 /**
- * Fire OS keeps Amazon's home as the only home screen and handles the Home button itself, and 5.2.8.7+ ignores
+ * Fire TV only (a TV box accepts us as its home screen). Fire OS keeps Amazon's home as the only home screen and handles the Home button itself, and 5.2.8.7+ ignores
  * third-party accessibility services, so key filtering (FTVLaunchX, LauncherHijack) is out. What's left:
  *
  * 1. Amazon's home logs every Home press. With READ_LOGS (`pm grant io.freemytv.lite android.permission.READ_LOGS`)
@@ -38,8 +45,6 @@ public final class HomeButton extends Service {
     // Amazon's home coming back for any other reason: Back out of an app, the end of boot, an app closing.
     private static final String HOME_RESUMED = "OnResume - display settings";
 
-    /** Set by the "Amazon home" tile: let it stay until the next Home press. */
-    static volatile boolean amazonWanted;
     private static final String[] LOGCAT = {"logcat", "-v", "brief", "-T", "1", "-s", "HomeActivity_vNext:I"};
     // If HomeActivity never shows up, don't leave the overlay over everything.
     private static final long OVERLAY_MAX_MS = 9_000;
@@ -48,6 +53,7 @@ public final class HomeButton extends Service {
 
     /** Starts the listener; safe to call often. */
     static void start(Context c) {
+        if (!Device.isFireTv()) return;
         try {
             c.startService(new Intent(c, HomeButton.class));
         } catch (RuntimeException e) {
@@ -68,13 +74,15 @@ public final class HomeButton extends Service {
      * Called by HomeActivity when it resumes: if the overlay is up, the activity takes its place (same list, same
      * focus) and the overlay goes once the activity has drawn, so Amazon's home never shows in between.
      */
-    static void handOver(HomeView activity) {
+    static void handOver(final HomeView activity) {
         final HomeButton s = running;
         if (s == null || !s.shown) return;
         activity.copyFrom(s.overlay);
-        activity.afterNextDraw(new Runnable() {
-            @Override public void run() {
-                s.hideOverlay();
+        activity.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                activity.getViewTreeObserver().removeOnPreDrawListener(this);
+                s.main.postDelayed(s.overlayTimeout, 60);   // this frame reaches the screen in a moment
+                return true;
             }
         });
     }
@@ -125,11 +133,17 @@ public final class HomeButton extends Service {
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_SYSTEM_ALERT, HIDDEN_FLAGS, PixelFormat.OPAQUE);
         overlayParams.windowAnimations = 0;   // no fade-in: it has to cover Amazon's home at once
-        HomeView v = new HomeView(this);
-        v.setVisibility(android.view.View.GONE);   // gone: no surface, no memory for pixels
+        Ui.init(this);
+        HomeView v = new HomeView(this) {   // a window without an activity: the keys come straight here
+            @Override public boolean dispatchKeyEvent(KeyEvent e) {
+                return onKey(e) || super.dispatchKeyEvent(e);
+            }
+        };
+        v.setVisibility(View.GONE);   // gone: no surface, no memory for pixels
         try {
             windows.addView(v, overlayParams);
             overlay = v;
+            v.load();   // its apps are there on the first press
         } catch (RuntimeException e) {
             Log.e(TAG, "Couldn't build the overlay", e);
         }
@@ -137,11 +151,11 @@ public final class HomeButton extends Service {
 
     private void showOverlay() {
         if (overlay == null) return;
-        overlay.goHome();
+        overlay.reset();
         if (!shown) {
             shown = true;
-            overlay.start();
-            overlay.setVisibility(android.view.View.VISIBLE);
+            overlay.resume();
+            overlay.setVisibility(View.VISIBLE);
             overlayParams.flags = SHOWN_FLAGS;
             windows.updateViewLayout(overlay, overlayParams);
             Log.i(TAG, "Overlay up");
@@ -154,8 +168,8 @@ public final class HomeButton extends Service {
         main.removeCallbacks(overlayTimeout);
         if (overlay == null || !shown) return;
         shown = false;
-        overlay.stop();
-        overlay.setVisibility(android.view.View.GONE);
+        overlay.pause();
+        overlay.setVisibility(View.GONE);
         overlayParams.flags = HIDDEN_FLAGS;
         try {
             windows.updateViewLayout(overlay, overlayParams);
@@ -172,7 +186,7 @@ public final class HomeButton extends Service {
         // Back went to Amazon's home. A foreground service is about the last thing it kills.
         startForeground(1, new Notification.Builder(this)
                 .setSmallIcon(R.drawable.icon)
-                .setContentTitle(getString(R.string.app_name))
+                .setContentTitle("TVos")
                 .setPriority(Notification.PRIORITY_MIN)
                 .setOngoing(true)
                 .build());
@@ -232,9 +246,9 @@ public final class HomeButton extends Service {
                 for (String line; listening && (line = in.readLine()) != null; ) {
                     if (first) { first = false; continue; }
                     if (line.contains(HOME_PRESS)) {
-                        amazonWanted = false;
+                        Device.amazonWanted = false;
                         main.post(pressed);
-                    } else if (line.contains(HOME_RESUMED) && !amazonWanted) {
+                    } else if (line.contains(HOME_RESUMED) && !Device.amazonWanted) {
                         main.post(pressed);
                     }
                 }
@@ -276,6 +290,7 @@ public final class HomeButton extends Service {
             } catch (RuntimeException ignored) {
                 // already gone
             }
+            overlay.destroy();
             overlay = null;
         }
         if (running == this) running = null;
@@ -304,6 +319,7 @@ public final class HomeButton extends Service {
      * boot we opened for is kept on disk.
      */
     static void atBoot(Context c, String why) {
+        if (!Device.isFireTv()) return;
         start(c);
         long bootedAt = System.currentTimeMillis() - SystemClock.elapsedRealtime();
         android.content.SharedPreferences p = c.getSharedPreferences("boot", Context.MODE_PRIVATE);

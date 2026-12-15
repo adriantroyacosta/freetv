@@ -23,7 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Original ⇄ Free My TV. "free": our home screen and screensaver, and the apps in the lists below turned off
+ * Original ⇄ TVos. "free": our home screen and screensaver, and the apps in the lists below turned off
  * (pm disable-user: still installed, back with one button). "original": everything as it came from the factory.
  *
  * It all goes through the TV's own ADB (Adb, 127.0.0.1:5555), which you allow once on the TV. The switches run as
@@ -45,7 +45,7 @@ final class HomeMode {
     static final String GOOGLE_SETUP = "com.google.android.tungsten.setupwraith";
 
     /**
-     * Turned off in Free My TV mode, when the TV has them. Google extras first, then TV-maker extras (TCL here; add
+     * Turned off in TVos mode, when the TV has them. Google extras first, then TV-maker extras (TCL here; add
      * your brand's, see the README). The TV's own home screen and screensaver are added at switch time.
      */
     static final String[] DEBLOAT = {
@@ -91,12 +91,12 @@ final class HomeMode {
         ModeJob.schedule(c, ModeJob.REVERT, null, 0);
     }
 
-    /** After the TV boots (and after a TV update): wait for the system to settle and check Free My TV mode. */
+    /** After the TV boots (and after a TV update): wait for the system to settle and check TVos mode. */
     static void bootCheck(Context c) {
         ModeJob.schedule(c, ModeJob.VERIFY, null, 45_000);
     }
 
-    /** After an update of this app: complete Free My TV mode if anything is missing. */
+    /** After an update of this app: complete TVos mode if anything is missing. */
     static void verify(Context c) {
         ModeJob.schedule(c, ModeJob.VERIFY, null, 0);
     }
@@ -248,7 +248,7 @@ final class HomeMode {
     }
 
     /**
-     * In Free My TV mode, checks that everything is still as we left it (the listed apps off, our home screen and
+     * In TVos mode, checks that everything is still as we left it (the listed apps off, our home screen and
      * screensaver) and completes whatever is missing, with a notice. Runs after the TV boots (TV updates can turn
      * things back on) and after an update of this app.
      */
@@ -482,7 +482,7 @@ final class HomeMode {
             if (s == null) s = defaults();
             // "metrics" (before "measured") could hold made-up numbers: drop them, the next switch measures again.
             boolean stale = s.remove("metrics") != null;
-            // Only needed while the state doesn't say Free My TV yet (it asks the package manager).
+            // Only needed while the state doesn't say TVos yet (it asks the package manager).
             boolean healed = !FREE.equals(s.optString("mode")) && syncLocal(c, s);
             if (healed || stale) save(c, s);
             return s;
@@ -504,7 +504,7 @@ final class HomeMode {
                 s.put("mode", FREE).put("homeReverted", false);
                 if (s.optString("originalHome").isEmpty()) s.put("originalHome", GOOGLE_HOME);
                 if (s.optString("originalDream").isEmpty()) s.put("originalDream", "com.google.android.apps.tv.dreamx/.DreamxService");
-                if (s.optJSONArray(" notices") == null && s.optJSONArray("notices") == null) {
+                if (s.optJSONArray("notices") == null) {
                     JSONArray notices = new JSONArray();
                     notices.put(new JSONObject().put("at", System.currentTimeMillis())
                             .put("text", Ui.tr("TVos ativo: Início e tela de descanso configurados.",
@@ -514,7 +514,7 @@ final class HomeMode {
                 }
                 changed = true;
             }
-        } catch ( Exception ignored) {}
+        } catch (Exception ignored) {}
         return changed;
     }
 
@@ -558,7 +558,7 @@ final class HomeMode {
         }
     }
 
-    /** A notice for the home screen (a bubble) and the settings screen. Keeps the last 20. */
+    /** A notice for the settings screen. Keeps the last 20. */
     static void notice(Context c, String text) {
         AppLog.w("notice: " + text);
         JSONObject s = state(c);

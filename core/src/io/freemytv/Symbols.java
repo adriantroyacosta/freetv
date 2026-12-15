@@ -31,7 +31,7 @@ final class Symbols {
     private static final Paint PAINT = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private static final RectF RECT = new RectF();
 
-    static Bitmap get(Context c, String name) {
+    private static Bitmap get(Context c, String name) {
         synchronized (CACHE) {
             if (CACHE.containsKey(name)) return CACHE.get(name);
             Bitmap b = null;
@@ -63,7 +63,7 @@ final class Symbols {
         float w = b.getWidth() * pointSize / PX_PER_POINT, h = b.getHeight() * pointSize / PX_PER_POINT;
         PorterDuffColorFilter filter = FILTERS.get(color);
         if (filter == null) {
-            // Animated colors (focus, night) produce a new color every frame: the cache must not grow forever.
+            // Animated colors (focus) produce a new color every frame: the cache must not grow forever.
             if (FILTERS.size() > 256) FILTERS.clear();
             filter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
             FILTERS.put(color, filter);
@@ -71,18 +71,5 @@ final class Symbols {
         PAINT.setColorFilter(filter);
         RECT.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
         canvas.drawBitmap(b, null, RECT, PAINT);
-    }
-
-    /** Weather symbol for an Open-Meteo WMO weather code. */
-    static String weather(int code, boolean day) {
-        if (code <= 1) return day ? "sunny" : "clear_night";
-        if (code == 2) return day ? "partly_cloudy_day" : "partly_cloudy_night";
-        if (code == 3) return "cloud";
-        if (code == 45 || code == 48) return "foggy";
-        if (code >= 51 && code <= 57) return "rainy";
-        if (code == 65 || code == 67 || code == 82) return "rainy";
-        if (code >= 71 && code <= 77 || code == 85 || code == 86) return "snowflake";
-        if (code >= 95) return "thunderstorm";
-        return "rainy";
     }
 }

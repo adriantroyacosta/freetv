@@ -1,6 +1,5 @@
 package io.freemytv;
 
-import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -14,6 +13,7 @@ import android.graphics.RectF;
 import android.media.tv.TvInputManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.Choreographer;
@@ -22,24 +22,23 @@ import android.view.View;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The minimal home screen (home_style=minimal): black, the clock, the corner buttons (Live TV, HDMI Inputs,
- * Settings), your apps, and a bottom row with the inputs and a few shortcuts. No photos, picks, weather or shaders:
- * one Canvas, a 150 ms focus animation, nothing else moving. Same rules as Free My TV Lite on Fire TV.
+ * The home screen: near-black, the clock, the corner buttons (Live TV, HDMI Inputs, Settings), your apps, and a bottom
+ * row with the inputs and a few shortcuts. One Canvas, a 150 ms focus animation, nothing else moving.
  *
  * Focus moves between three zones: the corner buttons (top), the apps (middle) and the bottom row.
  */
-final class MinimalView extends View implements HomeScreen, Choreographer.FrameCallback {
+public class HomeView extends View implements Choreographer.FrameCallback {
     private static final int TOP = 0, APPS = 1, BOTTOM = 2;
     private static final int COLUMNS = 5;
     private static final long FOCUS_MS = 150;
     private static final int BACKGROUND = 0xFF111216, PLATE = 0xFF1E1F24, CARD = 0xFF23242A, CARD_FOCUSED = 0xFF3A3B42;
 
-    private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final TvInputManager tvInputs;
@@ -51,12 +50,14 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
     private boolean allApps;           // the middle shows All Apps instead of your apps
     private int zone = APPS, index, firstRow;
     private boolean selectDown;
+    private long restoreAskedAt;
 
     // Holding OK on an app: its menu, and moving it with the arrows.
     private final AppMenu menu = new AppMenu();
     private boolean moving, loadPending, registered;
     private List<HomeApps.Item> beforeMove;
-    private int indexBeforeMove, loads;   // loads: only the latest read counts, an older one could undo a change
+    private int indexBeforeMove;
+    private volatile int loads;   // only the latest read counts, an older one could undo a change
     private final String moveHint = Ui.tr("Use as setas para mover, OK para fixar, Voltar para cancelar.",
             "Use the arrows to move, OK to place, Back to cancel.");
 
@@ -99,25 +100,25 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
         @Override public void onReceive(Context c, Intent i) { load(); }
     };
 
-    MinimalView(Activity a) {
-        super(a);
-        activity = a;
-        tvInputs = (TvInputManager) a.getSystemService(Context.TV_INPUT_SERVICE);
+    public HomeView(Context c) {
+        super(c);
+        tvInputs = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
         // Not pure black: a near-black gray lets dark app art (Apple TV, HBO) stand out from the background.
         setBackgroundColor(BACKGROUND);
         setFocusable(true);
-        buttons.add(HomeApps.action(HomeApps.LIVE_TV, "live", Ui.tr("TV aberta", "Live TV", "TV en vivo"), "live_tv"));
-        buttons.add(HomeApps.action(HomeApps.INPUTS, "inputs", Ui.tr("Entradas HDMI", "HDMI Inputs", "Entradas HDMI"), "hdmi"));
-        buttons.add(HomeApps.action(HomeApps.ANDROID_SETTINGS, "tv-settings",
-                Ui.tr("Ajustes da TV", "TV Settings", "Ajustes de la TV"), "tv_settings"));
+        if (!Device.LIGHT || HomeApps.liveTv(c) != null) {
+            buttons.add(HomeApps.shortcut(HomeApps.LIVE_TV, Ui.tr("TV aberta", "Live TV", "TV en vivo"), "live_tv"));
+        }
+        if (!Device.LIGHT || !HomeApps.inputs(c).isEmpty()) {
+            buttons.add(HomeApps.shortcut(HomeApps.INPUTS, Ui.tr("Entradas HDMI", "HDMI Inputs"), "hdmi"));
+        }
+        buttons.add(HomeApps.shortcut(HomeApps.ANDROID_SETTINGS, Ui.tr("Ajustes da TV", "TV Settings"), "tv_settings"));
         ring.setStyle(Paint.Style.STROKE);
         ring.setColor(Color.WHITE);
         hairline.setStyle(Paint.Style.STROKE);
     }
 
-    // MARK: - HomeScreen
-
-    @Override public void resume() {
+    public void resume() {
         requestFocus();
         main.removeCallbacks(tick);
         tick.run();
@@ -126,107 +127,76 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
             IntentFilter changes = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
             changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
             changes.addDataScheme("package");
-            activity.registerReceiver(packages, changes);
+            getContext().registerReceiver(packages, changes);
             registered = true;
         }
         load();
-        freeMemory();
+        Device.freeMemory(getContext(), null);
     }
 
-    private long freedAt;   // main thread
-
-    /**
-     * Back on the home screen: stops the TV apps left in the background (a streaming app keeps 80-150 MB), so the
-     * next app finds that memory free; the price is that an app you've just left starts afresh. Android 12 on Sony
-     * ignores ActivityManager.killBackgroundProcesses from apps, so this goes through Free My TV's own ADB connection
-     * (`am kill`, which only touches background processes). At most every 30 s: each run opens that connection.
-     */
-    private void freeMemory() {
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (freedAt != 0 && now - freedAt < 30_000) return;
-        freedAt = now;
-        final Context c = getContext().getApplicationContext();
-        worker.execute(new Runnable() {
-            @Override public void run() {
-                android.content.pm.PackageManager pm = c.getPackageManager();
-                android.content.Intent tvApps = new android.content.Intent(android.content.Intent.ACTION_MAIN)
-                        .addCategory(android.content.Intent.CATEGORY_LEANBACK_LAUNCHER);
-                StringBuilder cmd = new StringBuilder();
-                java.util.Set<String> seen = new java.util.HashSet<>();
-                for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(tvApps, 0)) {
-                    String pkg = ri.activityInfo.packageName;
-                    if (pkg.equals(c.getPackageName()) || !seen.add(pkg)) continue;
-                    if (cmd.length() > 0) cmd.append("; ");
-                    cmd.append("am kill ").append(pkg);
-                }
-                if (cmd.length() == 0) return;
-                try (Adb adb = Adb.connect(c, 0, null)) {   // 0: never wait for a permission prompt
-                    adb.shell(cmd.toString());
-                } catch (Exception e) {
-                    AppLog.w("couldn't free background apps: " + e.getMessage());
-                }
-            }
-        });
-    }
-
-    @Override public void pause() {
+    public void pause() {
         stopEditing();
         selectDown = false;
-        if (registered) activity.unregisterReceiver(packages);
+        if (registered) getContext().unregisterReceiver(packages);
         registered = false;
         main.removeCallbacks(tick);
         if (tvInputs != null) tvInputs.unregisterCallback(inputCallback);
     }
 
-    @Override public void destroy() {
+    public void destroy() {
         pause();
         worker.shutdownNow();
     }
 
-    @Override public void reset(boolean animated) {
+    /** Home pressed while the home screen is showing: back to the entry state. */
+    public void reset() {
         stopEditing();
         selectDown = false;
         toApps();
         rowScroll = 0;
         startFocus(-1, -1);
-        freeMemory();   // Home pressed on the home screen: no resume, so free here too
+        Device.freeMemory(getContext(), null);   // no resume in this case, so free here too
     }
 
-    /** Apps, inputs and shortcuts, read in the background (the shelf may lift logos from the apps' art). */
-    private void load() {
+    /** Apps, inputs and shortcuts, read in the background. */
+    public void load() {
         final Context c = getContext().getApplicationContext();
         final int turn = ++loads;
         final boolean all = allApps;
         worker.execute(new Runnable() {
             @Override public void run() {
-                final List<HomeApps.Item> a = HomeApps.shelf(c, false);
-                // Bottom row: the HDMI inputs (Live TV has its corner button), then All Apps and Home Settings
-                // (TV Settings has its corner button).
-                final List<HomeApps.Item> in = new ArrayList<>();
-                for (HomeApps.Item it : HomeApps.allInputs(c)) if (it.kind == HomeApps.INPUT) in.add(it);
-                final List<HomeApps.Item> row = new ArrayList<>(in);
-                for (HomeApps.Item it : HomeApps.drawerShortcuts()) {
-                    if (it.kind != HomeApps.ANDROID_SETTINGS) row.add(it);
-                }
-                final List<HomeApps.Item> o = all ? HomeApps.others(c) : null;
+                if (turn != loads) return;
+                final List<HomeApps.Item> shelf = HomeApps.shelf(c), inputs = HomeApps.inputs(c);
+                final List<HomeApps.Item> rest = all ? HomeApps.others(c) : null;
+                final List<HomeApps.Item> row = new ArrayList<>(inputs);
+                row.addAll(Device.shortcuts(c));
+                if (all && !Device.LIGHT) for (HomeApps.Item it : rest) HomeApps.loadTile(c, it);
                 main.post(new Runnable() {
                     @Override public void run() {
-                        if (turn != loads) return;
-                        if (moving || menu.isOpen()) {   // not under the person's hands: read again when they finish
-                            loadPending = true;
-                            return;
-                        }
-                        apps = a;
-                        bottom = row;
-                        inputCount = in.size();
-                        if (o != null) others = o;
-                        layoutRow();
-                        clampFocus();
-                        invalidate();
+                        if (turn == loads) show(shelf, row, inputs.size(), rest);
                     }
                 });
+                if (!all || !Device.LIGHT) return;
+                for (int i = 0; i < rest.size() && turn == loads; i++) {   // slow devices: names first, then the cards
+                    HomeApps.loadTile(c, rest.get(i));
+                    if (i % COLUMNS == COLUMNS - 1 || i == rest.size() - 1) postInvalidate();
+                }
             }
         });
+    }
+
+    private void show(List<HomeApps.Item> shelf, List<HomeApps.Item> row, int inputs, List<HomeApps.Item> rest) {
+        if (moving || menu.isOpen()) {   // not under the person's hands: read again when they finish
+            loadPending = true;
+            return;
+        }
+        apps = shelf;
+        bottom = row;
+        inputCount = inputs;
+        if (rest != null) others = rest;
+        layoutRow();
+        clampFocus();
+        invalidate();
     }
 
     private void showAllApps() {
@@ -241,9 +211,31 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
     /** Focus on the first app of the home screen; with no apps left there, on the bottom row (All Apps is in it). */
     private void toApps() {
         allApps = false;
+        if (Device.LIGHT && !others.isEmpty()) {   // give the memory of their cards back
+            others = new ArrayList<>();
+            HomeApps.forgetTiles(apps);
+            load();   // also stops the cards still on their way
+        }
         zone = apps.isEmpty() && !bottom.isEmpty() ? BOTTOM : APPS;
         index = 0;
         firstRow = 0;
+    }
+
+    /** Takes over from another home view: same lists, same focus (TVos Lite's overlay hands over to the activity). */
+    public void copyFrom(HomeView o) {
+        stopEditing();
+        apps = new ArrayList<>(o.beforeMove != null ? o.beforeMove : o.apps);
+        others = new ArrayList<>(o.others);
+        bottom = o.bottom;
+        inputCount = o.inputCount;
+        allApps = o.allApps;
+        zone = o.zone;
+        index = o.index;
+        firstRow = o.firstRow;
+        layoutRow();
+        clampFocus();
+        load();
+        invalidate();
     }
 
     private List<HomeApps.Item> middle() {
@@ -264,7 +256,8 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
 
     // MARK: - Remote
 
-    @Override public boolean onKey(KeyEvent e) {
+    /** Every key event; true = handled. */
+    public boolean onKey(KeyEvent e) {
         int code = e.getKeyCode();
         boolean select = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
                 || code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_BUTTON_A;
@@ -317,12 +310,14 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
                 else if (zone == APPS && index / COLUMNS < (n - 1) / COLUMNS) index = n - 1;   // short last row
                 else if (zone == APPS && !allApps) moveTo(BOTTOM, 0);
                 break;
+            case KeyEvent.KEYCODE_MENU:   // Fire TV remotes have this button
+                return Device.LIGHT && openMenu();
             case KeyEvent.KEYCODE_BACK:
                 if (allApps) {
                     toApps();
                     startFocus(-1, -1);
                 } else if (zone != APPS || index != 0) {
-                    reset(true);
+                    reset();
                 }
                 return true;   // the home screen: Back has nowhere else to go
             default:
@@ -362,8 +357,27 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
             showAllApps();
             return;
         }
+        if (it.kind == HomeApps.RESTORE) {
+            restoreShelf();
+            return;
+        }
+        if (Device.LIGHT && it.kind == HomeApps.APP) Device.freeMemory(getContext(), it.pkg);
         rectOf(zone, index, box);
-        HomeApps.open(activity, it, this, (int) box.left, (int) box.top, (int) box.width(), (int) box.height());
+        HomeApps.open(getContext(), it, this, box);
+    }
+
+    /** OK twice: back to the apps in config.properties. */
+    private void restoreShelf() {
+        long now = SystemClock.uptimeMillis();
+        if (restoreAskedAt == 0 || now - restoreAskedAt > 5_000) {
+            restoreAskedAt = now;
+            toast(Ui.tr("Aperte OK de novo", "Press OK again"));
+            return;
+        }
+        restoreAskedAt = 0;
+        HomeApps.resetShelf(getContext());
+        toast(Ui.tr("Pronto", "Done"));
+        load();
     }
 
     // MARK: - An app's menu
@@ -400,7 +414,7 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
         } else if (action == AppMenu.ADD) {
             if (HomeApps.addToShelf(getContext(), it.pkg)) drop(it);
             else toast(Ui.tr("O Início está cheio. Remova um app primeiro.", "The home screen is full. Remove an app first."));
-        } else if (!HomeApps.uninstall(activity, it.pkg)) {
+        } else if (!HomeApps.uninstall(getContext(), it.pkg)) {
             toast(Ui.tr("Não deu para desinstalar ", "Couldn't uninstall ") + it.label + ".");
         }
         loadPending = false;
@@ -469,6 +483,10 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
     // MARK: - Animation
 
     private void startFocus(int fromZone, int fromIndex) {
+        if (Device.LIGHT) {   // drawn without the GPU: no animation
+            invalidate();
+            return;
+        }
         prevZone = fromZone;
         prevIndex = fromIndex;
         focusStart = System.nanoTime();
@@ -734,11 +752,11 @@ final class MinimalView extends View implements HomeScreen, Choreographer.FrameC
     }
 
     // Shortened labels per item (one map per place they're drawn): drawing builds no strings once they're in.
-    private final java.util.IdentityHashMap<Object, String> tileText = new java.util.IdentityHashMap<>();
-    private final java.util.IdentityHashMap<Object, String> cardText = new java.util.IdentityHashMap<>();
-    private final java.util.IdentityHashMap<Object, String> titleText = new java.util.IdentityHashMap<>();
+    private final IdentityHashMap<Object, String> tileText = new IdentityHashMap<>();
+    private final IdentityHashMap<Object, String> cardText = new IdentityHashMap<>();
+    private final IdentityHashMap<Object, String> titleText = new IdentityHashMap<>();
 
-    private static String shorten(java.util.IdentityHashMap<Object, String> cache, Object key, String s, TextPaint p,
+    private static String shorten(IdentityHashMap<Object, String> cache, Object key, String s, TextPaint p,
                                   float width) {
         String out = cache.get(key);
         if (out == null) {

@@ -10,12 +10,12 @@ import android.view.KeyEvent;
 import android.widget.TextView;
 
 /**
- * The Free My TV home screen (Android's "Home" role in Free My TV mode). It runs in the :home process: if it crashes,
+ * The home screen (Android's "Home" role in TVos mode). It runs in the :home process: if it crashes,
  * the safety net in the main process keeps working. On the 3rd crash within 5 min, the Watchdog gives the home screen
  * back to the TV's original one.
  */
 public class HomeActivity extends Activity {
-    private HomeScreen home;
+    private HomeView home;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -34,10 +34,8 @@ public class HomeActivity extends Activity {
             return;
         }
         Ui.init(this);
-        // home_style=minimal (the default): the light one; full: photos, picks, weather and glass.
-        android.view.View view = Config.MINIMAL ? new MinimalView(this) : new HomeView(this);
-        home = (HomeScreen) view;
-        setContentView(view);
+        home = new HomeView(this);
+        setContentView(home);
         getWindow().setBackgroundDrawable(null);
     }
 
@@ -54,7 +52,7 @@ public class HomeActivity extends Activity {
     /** Home button pressed on the home screen: back to the entry state (focus on the first app, sheet closed). */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (home != null) home.reset(true);
+        if (home != null) home.reset();
     }
 
     @Override protected void onDestroy() {
@@ -66,5 +64,4 @@ public class HomeActivity extends Activity {
         if (home != null && home.onKey(event)) return true;
         return super.dispatchKeyEvent(event);
     }
-
 }

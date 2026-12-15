@@ -7,6 +7,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.Build;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,30 +16,26 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Fonts and text for the home screen, the screensaver and the settings. Font: Inter (variable, assets/fonts, SIL OFL),
- * with the "display" optical size for large text and the "text" size for small text; without it, the system font at a
- * similar weight.
+ * Fonts and text for every screen. Font: Inter (variable, assets/fonts, SIL OFL), with the "display" optical size for
+ * large text and the "text" size for small text; without it (TVos Lite), the system font at a similar weight.
  */
-final class Ui {
+public final class Ui {
     private Ui() {}
 
-    static final Locale PT = new Locale("pt", "BR");
-    static final Locale ES = new Locale("es", "MX");
+    private static final Locale PT = new Locale("pt", "BR");
+    private static final Locale ES = new Locale("es", "MX");
     /** English, Portuguese or Spanish, from config.properties ("language") or, with "auto", the TV's own language. */
-    static volatile boolean es = spanish();
-    static volatile boolean en = english();
-    static Typeface thin, light, displayMedium, displaySemibold, regular, medium, semibold;
+    private static final boolean es = spanish(), en = english();
+    static Typeface thin, displaySemibold, regular, medium, semibold;
     private static boolean loaded;
     private static final Rect BOUNDS = new Rect();
     private static final RectF OVAL = new RectF();
 
-    static synchronized void init(Context c) {
+    public static synchronized void init(Context c) {
         if (loaded) return;
         loaded = true;
         AssetManager a = c.getAssets();
         thin = font(a, 32, 200);
-        light = font(a, 32, 300);
-        displayMedium = font(a, 32, 500);
         displaySemibold = font(a, 32, 600);
         regular = font(a, 14, 400);
         medium = font(a, 14, 500);
@@ -47,7 +44,7 @@ final class Ui {
 
     /** Inter at an optical size (14 = text, 32 = display) and weight; the system font if the file is missing. */
     private static Typeface font(AssetManager a, int opticalSize, int weight) {
-        if (has(a, FONT)) {
+        if (Build.VERSION.SDK_INT >= 26 && has(a, FONT)) {
             try {
                 Typeface t = new Typeface.Builder(a, FONT)
                         .setFontVariationSettings("'opsz' " + opticalSize + ", 'wght' " + weight).build();
@@ -55,20 +52,21 @@ final class Ui {
             } catch (RuntimeException ignored) {
             }
         }
-        return Typeface.create(Typeface.DEFAULT, weight, false);
+        if (Build.VERSION.SDK_INT >= 28) return Typeface.create(Typeface.DEFAULT, weight, false);
+        return Typeface.create(weight < 400 ? "sans-serif-light" : weight > 400 ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL);
     }
 
     private static final String FONT = "fonts/InterVariable.ttf";
 
     /** "en"/"pt"/"es" in config.properties, or "auto": the TV's language if Portuguese or Spanish, English otherwise. */
-    static boolean english() {
+    private static boolean english() {
         String lang = Config.LANGUAGE.trim().toLowerCase(Locale.ROOT);
         if (lang.startsWith("pt") || spanish()) return false;
         if (lang.startsWith("en")) return true;
         return !"pt".equals(Locale.getDefault().getLanguage());
     }
 
-    static boolean spanish() {
+    private static boolean spanish() {
         String lang = Config.LANGUAGE.trim().toLowerCase(Locale.ROOT);
         if (lang.startsWith("es")) return true;
         if (lang.startsWith("en") || lang.startsWith("pt")) return false;
@@ -96,7 +94,7 @@ final class Ui {
         return p;
     }
 
-    /** Fixed-width digits (the clock and the prices don't jitter when a digit changes). */
+    /** Fixed-width digits (columns of figures line up). */
     static Paint numbers(Typeface face, float size, int color) {
         Paint p = text(face, size, color);
         p.setFontFeatureSettings("'tnum'");
@@ -104,7 +102,7 @@ final class Ui {
     }
 
     /** Height of capital letters (and digits) above the baseline. */
-    static float cap(Paint p) {
+    private static float cap(Paint p) {
         synchronized (BOUNDS) {
             p.getTextBounds("H8", 0, 2, BOUNDS);
             return -BOUNDS.top;
@@ -114,15 +112,6 @@ final class Ui {
     /** Half the cap height: added to the center line, it gives the baseline that centers the text. */
     static float halfCap(Paint p) {
         return cap(p) / 2f;
-    }
-
-    /** Left bearing of the first character (large, thin fonts start a little inward). */
-    static float leftBearing(Paint p, String s) {
-        if (s.isEmpty()) return 0;
-        synchronized (BOUNDS) {
-            p.getTextBounds(s, 0, 1, BOUNDS);
-            return BOUNDS.left;
-        }
     }
 
     static int alpha(int color, float a) {
@@ -135,7 +124,7 @@ final class Ui {
     }
 
     /** Portuguese or English; in Spanish, the English text's translation from Es (or the English, if missing). */
-    static String tr(String pt, String english) {
+    public static String tr(String pt, String english) {
         if (es) {
             String s = Es.TEXT.get(english);
             return s != null ? s : english;
@@ -144,7 +133,7 @@ final class Ui {
     }
 
     /** For texts with numbers in them, which Es can't look up. */
-    static String tr(String pt, String english, String spanish) {
+    public static String tr(String pt, String english, String spanish) {
         return es ? spanish : en ? english : pt;
     }
 
@@ -152,12 +141,6 @@ final class Ui {
     static String clock(long now) {
         return en ? new SimpleDateFormat("h:mm", Locale.US).format(new Date(now))
                 : new SimpleDateFormat("HH:mm", locale()).format(new Date(now));
-    }
-
-    /** "5:21" (sunrise and sunset; in English, "5:21 AM"). */
-    static String time(long at) {
-        return en ? new SimpleDateFormat("h:mm a", Locale.US).format(new Date(at))
-                : new SimpleDateFormat("H:mm", locale()).format(new Date(at));
     }
 
     /** "domingo, 18 de outubro" (lowercase, like the iPhone in Portuguese); "Sunday, October 18" in English. */

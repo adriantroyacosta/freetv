@@ -33,18 +33,6 @@ final class ShelfOrder {
         return out;
     }
 
-    /** Where the app at `index` goes with an arrow, in rows of `cols`; `index` itself if it can't move that way. */
-    static int target(int index, int dx, int dy, int cols, int n) {
-        int row = index / cols, next = index;
-        if (dx != 0) {
-            next = index + dx;
-            return next < 0 || next >= n || next / cols != row ? index : next;
-        }
-        if (dy < 0 && row > 0) next = index - cols;
-        else if (dy > 0 && row < (n - 1) / cols) next = Math.min(n - 1, index + cols);
-        return next;
-    }
-
     static String encode(List<String> order) {
         return String.join(",", order);
     }
