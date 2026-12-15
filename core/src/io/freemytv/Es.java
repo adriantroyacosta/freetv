@@ -18,11 +18,8 @@ final class Es {
 
     static {
         // Home screen
-        put("Live TV", "TV en vivo");
-        put("HDMI Inputs", "Entradas HDMI");
         put("All Apps", "Todas las apps");
         put("Home Settings", "Ajustes de inicio");
-        put("TV Settings", "Ajustes de la TV");
         put("Couldn't open ", "No se pudo abrir ");
         put("Move", "Mover");
         put("Remove from Home", "Borrar del inicio");

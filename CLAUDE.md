@@ -65,7 +65,7 @@ Then, in the code:
 - `HomeMode.PROTECTED`: add the brand's system pieces: picture, sound, inputs and HDMI-CEC, the tuner and live TV,
   remote and Bluetooth pairing, setup, updates, system UI. When in doubt, protect it.
 - `Device.SHELF` and `Device.HIDDEN`: the home screen's apps, apps to hide from All Apps.
-- `HomeApps.LIVE_TV_APPS`: the brand's live TV app.
+- `TvInputs.LIVE_TV_APPS`: the brand's live TV app.
 - Build, install, have them switch on the TV, read `adb logcat -s FreeMyTV`, then have them switch back to
   *Original* once and confirm everything returned.
 
@@ -83,7 +83,8 @@ TVs that don't run Google TV or Android TV (Samsung, LG and others): the way is 
 - `core/` is the home screen, shared by both versions: `HomeView` (drawing and keys, on one Canvas), `HomeApps`,
   `AppMenu` (hold OK on an app), `ShelfOrder`, `Ui` and `Es` (text), `Symbols`. A change here changes both.
 - `app/` is the rest of TVos and `lite/` the rest of TVos Lite. Each has its own `Device`, with what `core/` needs to
-  know about it: app lists, shortcuts, how to free memory, and `LIGHT` (no animations, smaller cards).
+  know about it: app lists, buttons and shortcuts, how to free memory, and `LIGHT` (no animations, smaller cards).
+- Live TV and HDMI inputs are only in TVos (`app/`, `TvInputs`): nothing about them goes in `core/` or `lite/`.
 - `core/` and `lite/` must run on Android 5.1 (API 22): put anything newer behind `Build.VERSION.SDK_INT`.
 - No allocations in `onDraw`, no work on the UI thread.
 - `HomeMode` runs every switch as a background job (`ModeJob`) in the main process; the UI is in the `:home`

@@ -4,7 +4,7 @@
 
 **A fast, ad-free home screen for your TV.**
 
-A clock, your apps and your HDMI inputs. Nothing else. Open source, one button to undo.
+A clock and your apps. Nothing else. Open source, one button to undo.
 
 </div>
 
@@ -16,6 +16,7 @@ A clock, your apps and your HDMI inputs. Nothing else. Open source, one button t
 | Needs | Android 12 or newer | Android 5.1 or newer |
 | Build | `./build.sh` → `FreeMyTV.apk` (1 MB) | `./build.sh lite` → `FreeMyTVLite.apk` (0.1 MB) |
 | Home screen | The same | The same, without animations |
+| Live TV and HDMI inputs | Yes | No: sticks and boxes have none |
 | Settings screen, screensaver, promo apps turned off | Yes | No |
 
 Both share the same home screen ([`core/`](core)), so they look and work alike.
@@ -24,7 +25,7 @@ Both share the same home screen ([`core/`](core)), so they look and work alike.
 
 - **No ads.** No sponsored rows, banners or autoplaying promos.
 - **Your apps, in your order.** Hold OK on an app to move it, remove it from the home screen or uninstall it. In *All Apps*, hold OK to add one. *Restore Home Apps* brings the first list back.
-- **Inputs at hand.** Every HDMI input with your own name for it, and a green dot when its device is on.
+- **Inputs at hand** (TVos). Every HDMI input with your own name for it, and a green dot when its device is on.
 - **More free memory.** Apps left in the background are closed when you come back to the home screen.
 - **Safe.** No root. Nothing is uninstalled unless you ask for it.
 - In English, Spanish and Portuguese.
@@ -90,7 +91,7 @@ In `config.properties`, created by the first build. All optional:
 | `shelf_apps` | The home screen's apps, in order | the streaming apps you have |
 | `lite_shelf_apps` | The same, for TVos Lite | the streaming apps you have |
 | `shelf_max` | How many apps fit on the home screen | `12` |
-| `input_names` | Your names for the HDMI inputs, like `1:Nintendo,3:PS5` | the TV's |
+| `input_names` | TVos: your names for the HDMI inputs, like `1:Nintendo,3:PS5` | the TV's |
 | `disable_assistant` | Also turn off Google Assistant (TVos only) | `false` |
 
 Changed something? Build and install again. Keep `freemytv.keystore`: updates are signed with it.

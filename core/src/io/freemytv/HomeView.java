@@ -10,7 +10,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.media.tv.TvInputManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -28,8 +27,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The home screen: near-black, the clock, the corner buttons (Live TV, HDMI Inputs, Settings), your apps, and a bottom
- * row with the inputs and a few shortcuts. One Canvas, a 150 ms focus animation, nothing else moving.
+ * The home screen: near-black, the clock, the corner buttons, your apps, and a bottom row with a few shortcuts (in
+ * TVos, the TV's inputs too). One Canvas, a 150 ms focus animation, nothing else moving.
  *
  * Focus moves between three zones: the corner buttons (top), the apps (middle) and the bottom row.
  */
@@ -41,7 +40,6 @@ public class HomeView extends View implements Choreographer.FrameCallback {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final TvInputManager tvInputs;
 
     // What's on screen (main thread only).
     private final List<HomeApps.Item> buttons = new ArrayList<>();
@@ -89,12 +87,6 @@ public class HomeView extends View implements Choreographer.FrameCallback {
         }
     };
 
-    private final TvInputManager.TvInputCallback inputCallback = new TvInputManager.TvInputCallback() {
-        @Override public void onInputStateChanged(String inputId, int state) { load(); }
-        @Override public void onInputAdded(String inputId) { load(); }
-        @Override public void onInputRemoved(String inputId) { load(); }
-    };
-
     /** An app installed or uninstalled while the home screen is showing. */
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { load(); }
@@ -102,17 +94,10 @@ public class HomeView extends View implements Choreographer.FrameCallback {
 
     public HomeView(Context c) {
         super(c);
-        tvInputs = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
         // Not pure black: a near-black gray lets dark app art (Apple TV, HBO) stand out from the background.
         setBackgroundColor(BACKGROUND);
         setFocusable(true);
-        if (!Device.LIGHT || HomeApps.liveTv(c) != null) {
-            buttons.add(HomeApps.shortcut(HomeApps.LIVE_TV, Ui.tr("TV aberta", "Live TV", "TV en vivo"), "live_tv"));
-        }
-        if (!Device.LIGHT || !HomeApps.inputs(c).isEmpty()) {
-            buttons.add(HomeApps.shortcut(HomeApps.INPUTS, Ui.tr("Entradas HDMI", "HDMI Inputs"), "hdmi"));
-        }
-        buttons.add(HomeApps.shortcut(HomeApps.ANDROID_SETTINGS, Ui.tr("Ajustes da TV", "TV Settings"), "tv_settings"));
+        buttons.addAll(Device.cornerButtons());
         ring.setStyle(Paint.Style.STROKE);
         ring.setColor(Color.WHITE);
         hairline.setStyle(Paint.Style.STROKE);
@@ -122,7 +107,7 @@ public class HomeView extends View implements Choreographer.FrameCallback {
         requestFocus();
         main.removeCallbacks(tick);
         tick.run();
-        if (tvInputs != null) tvInputs.registerCallback(inputCallback, main);
+        Device.watchInputs(getContext(), this::load);
         if (!registered) {
             IntentFilter changes = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
             changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
@@ -140,7 +125,7 @@ public class HomeView extends View implements Choreographer.FrameCallback {
         if (registered) getContext().unregisterReceiver(packages);
         registered = false;
         main.removeCallbacks(tick);
-        if (tvInputs != null) tvInputs.unregisterCallback(inputCallback);
+        Device.watchInputs(getContext(), null);
     }
 
     public void destroy() {
@@ -166,7 +151,7 @@ public class HomeView extends View implements Choreographer.FrameCallback {
         worker.execute(new Runnable() {
             @Override public void run() {
                 if (turn != loads) return;
-                final List<HomeApps.Item> shelf = HomeApps.shelf(c), inputs = HomeApps.inputs(c);
+                final List<HomeApps.Item> shelf = HomeApps.shelf(c), inputs = Device.inputs(c);
                 final List<HomeApps.Item> rest = all ? HomeApps.others(c) : null;
                 final List<HomeApps.Item> row = new ArrayList<>(inputs);
                 row.addAll(Device.shortcuts(c));

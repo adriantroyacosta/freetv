@@ -219,7 +219,7 @@ public class SettingsActivity extends Activity {
             boolean working = busy();
             String busyText = state.optString("busy");
             String mode = freeActive() ? "TVos" : Ui.tr("Original", "Original");
-            String[] labels = {Ui.tr("Início", "Home Screen"), Ui.tr("Tela de Descanso", "Screensaver"), Ui.tr("Ajustes da TV", "TV Settings"),
+            String[] labels = {Ui.tr("Início", "Home Screen"), Ui.tr("Tela de Descanso", "Screensaver"), Ui.tr("Ajustes da TV", "TV Settings", "Ajustes de la TV"),
                     Ui.tr("Restaurar apps do Início", "Restore Home Apps")};
             String[] values = {working ? "" : mode, Ui.tr("Ver agora", "Preview"), "", restoreValue()};
             for (int i = 0; i < rowCount(); i++) {

@@ -42,6 +42,10 @@ final class Device {
 
     /** Kept out of "All Apps" (only hidden, still installed). Add the ones your TV shows that you never use. */
     static final String[] HIDDEN = {
+        "com.tcl.tv",                           // live TV: it has its corner button
+        "com.google.android.tv",                // live TV: it has its corner button
+        "com.mediatek.wwtv.tvcenter",           // live TV: it has its corner button
+        "com.sony.dtv.tvx",                     // live TV: it has its corner button
         "com.google.android.play.games",        // Google Play Games
         "com.tcl.t_solo",                       // TCL: T-Solo
         "com.tcl.waterfall.overseas",           // TCL Channel
@@ -50,6 +54,22 @@ final class Device {
         "com.tcl.guard",                        // TCL: Safety Guard
         "com.tcl.exhibit",                      // TCL: T-Exhibition
     };
+
+    static List<HomeApps.Item> cornerButtons() {
+        return Arrays.asList(
+                HomeApps.shortcut(HomeApps.LIVE_TV, Ui.tr("TV aberta", "Live TV", "TV en vivo"), "live_tv"),
+                HomeApps.shortcut(HomeApps.INPUTS, Ui.tr("Entradas HDMI", "HDMI Inputs", "Entradas HDMI"), "hdmi"),
+                HomeApps.shortcut(HomeApps.ANDROID_SETTINGS, Ui.tr("Ajustes da TV", "TV Settings", "Ajustes de la TV"), "tv_settings"));
+    }
+
+    /** The start of the bottom row. */
+    static List<HomeApps.Item> inputs(Context c) {
+        return TvInputs.inputs(c);
+    }
+
+    static void watchInputs(Context c, Runnable changed) {
+        TvInputs.watch(c, changed);
+    }
 
     /** The end of the bottom row (TV Settings has its corner button). */
     static List<HomeApps.Item> shortcuts(Context c) {
@@ -63,8 +83,13 @@ final class Device {
     }
 
     /** What opens our own shortcuts; null = nothing. */
-    static Intent intent(Context c, int kind) {
-        return kind == HomeApps.SETTINGS ? new Intent(c, SettingsActivity.class) : null;
+    static Intent intent(Context c, HomeApps.Item it) {
+        switch (it.kind) {
+            case HomeApps.LIVE_TV: return TvInputs.liveTv(c);
+            case HomeApps.INPUT: return TvInputs.open(it);
+            case HomeApps.SETTINGS: return new Intent(c, SettingsActivity.class);
+            default: return null;
+        }
     }
 
     /** For apps without a launcher entry. */

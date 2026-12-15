@@ -90,6 +90,18 @@ public final class Device {
         pm.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
     }
 
+    static List<HomeApps.Item> cornerButtons() {
+        return Collections.singletonList(
+                HomeApps.shortcut(HomeApps.ANDROID_SETTINGS, Ui.tr("Ajustes", "Settings", "Ajustes"), "settings"));
+    }
+
+    /** A stick or a box has no inputs of its own. */
+    static List<HomeApps.Item> inputs(Context c) {
+        return Collections.emptyList();
+    }
+
+    static void watchInputs(Context c, Runnable changed) {}
+
     /** The bottom row: All Apps, the way back to the first list, and the device's own home screen. */
     static List<HomeApps.Item> shortcuts(Context c) {
         List<HomeApps.Item> items = new ArrayList<>();
@@ -108,8 +120,8 @@ public final class Device {
     }
 
     /** What opens our own shortcuts (called when one is chosen); null = nothing. */
-    static Intent intent(Context c, int kind) {
-        if (kind != HomeApps.SYSTEM_HOME) return null;
+    static Intent intent(Context c, HomeApps.Item it) {
+        if (it.kind != HomeApps.SYSTEM_HOME) return null;
         amazonWanted = isFireTv();
         return systemHome(c);
     }
