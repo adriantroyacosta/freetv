@@ -29,6 +29,14 @@ final class Es {
         put("Shortcuts", "Accesos directos");
         put("Couldn't open ", "No se pudo abrir ");
         put("Series", "Serie");
+        put("Move", "Mover");
+        put("Remove from Home", "Borrar del inicio");
+        put("Uninstall", "Desinstalar");
+        put("Add to Home", "Agregar al inicio");
+        put("Use the arrows to move, OK to place, Back to cancel.",
+                "Usa las flechas para mover, OK para fijar, Atrás para cancelar.");
+        put("The home screen is full. Remove an app first.", "El inicio está lleno. Borra una app primero.");
+        put("Couldn't uninstall ", "No se pudo desinstalar ");
         put("The TVos home screen ran into a problem.\nGoing back to the TV's original home screen…",
                 "La pantalla de inicio de TVos tuvo un problema.\nRegresando a la pantalla de inicio original de la TV…");
 
@@ -48,6 +56,9 @@ final class Es {
         put("Screensaver", "Protector de pantalla");
         put("Preview", "Ver ahora");
         put("Starting…", "Iniciando…");
+        put("Restore Home Apps", "Restaurar inicio");
+        put("Press OK again", "Presiona OK otra vez");
+        put("Done", "Listo");
         put("On the TV: tick “Always allow” and press OK.", "En la TV: marca “Permitir siempre” y presiona OK.");
         put("RECOMMENDATIONS", "RECOMENDACIONES");
         put("No TMDB key: see the README (config.properties).", "Sin clave de TMDB: consulta el README (config.properties).");

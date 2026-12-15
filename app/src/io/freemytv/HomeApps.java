@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -24,6 +25,7 @@ import android.graphics.drawable.Drawable;
 import android.media.tv.TvContract;
 import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
+import android.net.Uri;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.View;
@@ -116,7 +118,7 @@ final class HomeApps {
     static List<Item> shelf(Context c, boolean extract) {
         List<Item> items = new ArrayList<>();
         PackageManager pm = c.getPackageManager();
-        for (String pkg : shelfPackages()) {
+        for (String pkg : shelfPackages(c)) {
             if (items.size() >= MAX_SHELF) break;
             if (launchIntent(pm, pkg) == null) continue;
             Item it = new Item();
@@ -143,12 +145,91 @@ final class HomeApps {
         return items;
     }
 
-    /** shelf_apps in config.properties (packages, in order), or else SHELF's. */
-    private static List<String> shelfPackages() {
-        List<String> out = new ArrayList<>();
-        for (String p : Config.SHELF_APPS.split(",")) if (!p.trim().isEmpty()) out.add(p.trim());
+    /** The order chosen on the TV (the apps' menu); without one, shelf_apps in config.properties, or else SHELF's. */
+    private static List<String> shelfPackages(Context c) {
+        String saved = prefs(c).getString(SHELF_KEY, null);
+        if (saved != null) return ShelfOrder.decode(saved);   // may be empty: every app was removed
+        return configuredShelf();
+    }
+
+    private static List<String> configuredShelf() {
+        List<String> out = ShelfOrder.decode(Config.SHELF_APPS);
         if (out.isEmpty()) for (String[] d : SHELF) out.add(d[2]);
         return out;
+    }
+
+    private static final String SHELF_KEY = "shelf";
+
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("home-ui", Context.MODE_PRIVATE);
+    }
+
+    /**
+     * The order to edit: without the installed apps past MAX_SHELF, or removing an app would bring another one in. Apps
+     * that aren't installed right now (one being updated, say) keep their place.
+     */
+    private static List<String> editableShelf(Context c) {
+        PackageManager pm = c.getPackageManager();
+        List<String> out = new ArrayList<>();
+        int installed = 0;
+        for (String pkg : shelfPackages(c)) {
+            if (launchIntent(pm, pkg) != null && ++installed > MAX_SHELF) continue;
+            out.add(pkg);
+        }
+        return out;
+    }
+
+    private static void store(Context c, List<String> order) {
+        prefs(c).edit().putString(SHELF_KEY, ShelfOrder.encode(order)).apply();
+    }
+
+    /** Keeps the order the apps were left in. */
+    static void saveShelf(Context c, List<Item> visible) {
+        List<String> packages = new ArrayList<>();
+        for (Item it : visible) packages.add(it.pkg);
+        store(c, ShelfOrder.arrange(editableShelf(c), packages));
+    }
+
+    static void removeFromShelf(Context c, String pkg) {
+        store(c, ShelfOrder.remove(editableShelf(c), pkg));
+    }
+
+    /** False when the shelf is full. */
+    static boolean addToShelf(Context c, String pkg) {
+        List<String> order = editableShelf(c);
+        PackageManager pm = c.getPackageManager();
+        int shown = 0;
+        for (String p : order) if (!p.equals(pkg) && launchIntent(pm, p) != null) shown++;
+        if (shown >= MAX_SHELF) return false;
+        store(c, ShelfOrder.add(order, pkg));
+        return true;
+    }
+
+    /** Back to the apps in config.properties. */
+    static void resetShelf(Context c) {
+        prefs(c).edit().remove(SHELF_KEY).apply();
+    }
+
+    /** Only apps the person installed: never the TV's own ones, nor this one. */
+    static boolean canUninstall(Context c, String pkg) {
+        if (pkg == null || pkg.equals(c.getPackageName())) return false;
+        try {
+            return (c.getPackageManager().getApplicationInfo(pkg, 0).flags & ApplicationInfo.FLAG_SYSTEM) == 0;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    /** Opens Android's own confirmation; false if the app can't be uninstalled or the TV has no such screen. */
+    static boolean uninstall(Activity a, String pkg) {
+        if (!canUninstall(a, pkg)) return false;
+        try {
+            a.startActivity(new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            AppLog.w("couldn't uninstall " + pkg + ": " + e.getMessage());
+            return false;
+        }
     }
 
     private static String[] known(String pkg) {
@@ -292,10 +373,11 @@ final class HomeApps {
         PackageManager pm = c.getPackageManager();
         Set<String> skip = new HashSet<>();
         // Only what is really on the shelf: the apps past MAX_SHELF stay here.
-        int onShelf = 0;
-        for (String pkg : shelfPackages()) {
-            if (onShelf < MAX_SHELF && launchIntent(pm, pkg) != null) { skip.add(pkg); onShelf++; }
+        Set<String> onShelf = new HashSet<>();
+        for (String pkg : shelfPackages(c)) {
+            if (onShelf.size() < MAX_SHELF && launchIntent(pm, pkg) != null) onShelf.add(pkg);
         }
+        skip.addAll(onShelf);
         skip.addAll(java.util.Arrays.asList(LIVE_TV_APPS));
         skip.add(c.getPackageName());
         skip.addAll(HIDDEN);
@@ -310,6 +392,13 @@ final class HomeApps {
             it.pkg = pkg;
             it.key = pkg;
             it.label = String.valueOf(ri.loadLabel(pm));
+            it.tile = appTile(c, null, pkg, 0);
+            items.add(it);
+        }
+        // Configured for the shelf and removed from it: listed even if hidden or not made for TVs, or it'd be nowhere.
+        for (String pkg : configuredShelf()) {
+            if (onShelf.contains(pkg) || pkg.equals(c.getPackageName()) || launchIntent(pm, pkg) == null || !seen.add(pkg)) continue;
+            Item it = app(pkg, label(pm, pkg));
             it.tile = appTile(c, null, pkg, 0);
             items.add(it);
         }

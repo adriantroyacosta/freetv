@@ -24,7 +24,7 @@ Open source. Built with Claude Code. One button to undo.
 - **Light by day, dark by night.** It follows your city's real sunset, the way your phone does.
 - **A screensaver to match.** Full-screen photos of the picks with a big glass clock.
 - **Fast.** 60 fps, every frame in 16.6 ms, on the TV's own chip. The home screen uses 96 MB of memory instead of 242 MB (−60%).<br><sub>Measured on a 98″ TCL Google TV running Android 14.</sub>
-- **Safe.** No root. Nothing is uninstalled. One button brings back the factory home screen.
+- **Safe.** No root. Nothing is uninstalled unless you ask for it. One button brings back the factory home screen.
 
 ## Install
 
@@ -82,6 +82,8 @@ Everything lives in `config.properties`, created by the first build:
 | `currency` | Crypto prices in `USD`, `EUR`, `BRL`… | `USD` |
 | `temperature` | `C`, `F` or `auto` | `auto` |
 | `disable_assistant` | Also turn off Google Assistant | `false` |
+
+On the TV, hold OK on an app to move it, remove it from the home screen or uninstall it; in *All Apps*, hold OK to add it to the home screen. That order is kept on the TV and wins over `shelf_apps` until you choose *Restore Home Apps* in the TVos settings.
 
 Changed something? Run `./build.sh` and install again. Keep `freemytv.keystore`: updates are signed with it.
 

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs the tests of the code that doesn't need Android. Needs a JDK (17+).
+set -euo pipefail
+cd "$(dirname "$0")"
+BIN="${JAVA_HOME:+$JAVA_HOME/bin/}"
+rm -rf out/test && mkdir -p out/test
+"${BIN}javac" -d out/test app/src/io/freemytv/ShelfOrder.java tests/io/freemytv/ShelfOrderTest.java
+"${BIN}java" -ea -cp out/test io.freemytv.ShelfOrderTest
