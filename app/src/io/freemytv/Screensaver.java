@@ -12,6 +12,10 @@ public class Screensaver extends DreamService {
 
     @Override public void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (!HomeMode.OWN_DREAM) {   // Android 9 and older: DreamView needs RenderNode (Android 10+)
+            finish();
+            return;
+        }
         Watchdog.install(this);
         Ui.init(this);
         setInteractive(false);

@@ -30,7 +30,8 @@ final class Scene {
     private final Paint flatFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint flatRim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fallback = new Paint();
-    private final RenderNode auroraNode = new RenderNode("aurora");
+    /** Only with AGSL (Android 13+); RenderNode itself is Android 10+, so older TVs never touch it. */
+    private RenderNode auroraNode;
     private int w = 1, h = 1, lw = 1, lh = 1;
     private float speed = 1, baseDim, dim, time;
     private boolean auroraDirty = true, imageFrost, imageGlass;
@@ -38,7 +39,7 @@ final class Scene {
     private BitmapShader glassShaderA;
 
     Scene() {
-        try {
+        if (android.os.Build.VERSION.SDK_INT >= 33) try {
             aurora = new RuntimeShader(Shaders.AURORA);
             glass = new RuntimeShader(Shaders.GLASS);
             liquid = new RuntimeShader(Shaders.LIQUID);
@@ -51,7 +52,10 @@ final class Scene {
             glass = null;
             liquid = null;
         }
-        auroraNode.setUseCompositingLayer(true, null);
+        if (aurora != null) {
+            auroraNode = new RenderNode("aurora");
+            auroraNode.setUseCompositingLayer(true, null);
+        }
         flatRim.setStyle(Paint.Style.STROKE);
         flatRim.setColor(0x33FFFFFF);
         flatRim.setStrokeWidth(1.5f);
@@ -62,8 +66,8 @@ final class Scene {
         h = Math.max(1, height);
         lw = Math.max(1, Math.round(w / 4f));
         lh = Math.max(1, Math.round(h / 4f));
-        auroraNode.setPosition(0, 0, lw, lh);
         if (aurora != null) {
+            auroraNode.setPosition(0, 0, lw, lh);
             aurora.setFloatUniform("res", w, h);
             aurora.setFloatUniform("layer", lw, lh);
             setFrostScale();

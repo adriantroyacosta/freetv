@@ -38,6 +38,8 @@ final class HomeMode {
     static final String SETTINGS_ACTIVITY = PKG + "/" + PKG + ".SettingsActivity";
     static final String DREAM = PKG + "/" + PKG + ".Screensaver";
     static final String FREE = "free", ORIGINAL = "original";
+    /** Our screensaver draws with RenderNode (Android 10+). Older TVs keep their own screensaver. */
+    static final boolean OWN_DREAM = Build.VERSION.SDK_INT >= 29;
 
     /** Google TV's home screen: the fallback when the TV's own one wasn't recorded. */
     static final String GOOGLE_HOME = "com.google.android.apps.tv.launcherx/.home.HomeActivity";
@@ -56,6 +58,11 @@ final class HomeMode {
         "com.tcl.messagebox", "com.tcl.usercenter",                                   // TCL messages and account
         "com.tcl.exhibit", "com.tcl.esticker", "com.tcl.hotelmenu",                   // store demo, hotel menu
         "com.tcl.repairguide", "com.tcl.ocean.instructions", "com.tcl.logkit",        // repair guide, manual, logs
+        // Amlogic / generic TV box extras (unused phone apps and bloat that waste RAM)
+        "com.droidlogic.otaupgrade", "com.charon.rocketfly", "com.ftest",
+        "com.android.chrome", "com.android.gallery3d", "com.android.music", "com.android.camera2",
+        "com.android.dreams.phototable", "com.android.dreams.basic", "com.android.wallpaper.livepicker",
+        "com.purefusionatv.appdraweratv",
     };
 
     /** The voice assistant, only with disable_assistant=true in config.properties (the mic button stops working). */
@@ -69,8 +76,11 @@ final class HomeMode {
         "com.tcl.gamebar", "com.tcl.airplay2", "com.mirakulo.astrotv.service", "com.tcl.initsetup",
         "com.tcl.useragreement", "com.tcl.factory.view", "com.tcl.guard", "com.tcl.t_solo",
         "com.google.android.gms", "com.google.android.gsf", "com.android.vending", "com.google.android.apps.mediashell",
-        "com.google.android.tv.remote.service", "com.google.android.inputmethod.latin", "com.google.android.webview",
-        "com.android.tv.settings", "com.android.systemui", "android", PKG));
+        "com.google.android.tv.remote.service", "com.google.android.inputmethod.latin", "com.android.inputmethod.latin",
+        "com.google.android.webview", "com.android.tv.settings", "com.android.systemui", "android", PKG,
+        // Amlogic hardware, display, remote and settings
+        "com.droidlogic", "com.droidlogic.tv.settings", "com.droidlogic.BluetoothRemote",
+        "com.droidlogic.inputmethod.remote", "com.droidlogic.overlay"));
 
     /** One switch at a time (jobs can overlap: a boot check and a button press). */
     private static final Object RUN = new Object();
@@ -129,7 +139,7 @@ final class HomeMode {
             busy(c, Ui.tr("Trocando o Início e a tela de descanso…", "Switching the home screen and screensaver…"));
             check(adb.shell("cmd package set-home-activity " + HOME_ACTIVITY), "Success",
                     Ui.tr("o Android não aceitou o novo Início", "Android didn't accept the new home screen"));
-            adb.shell("settings put secure screensaver_components " + DREAM);
+            if (OWN_DREAM) adb.shell("settings put secure screensaver_components " + DREAM);
             List<String> targets = targets(home, dream);
             Set<String> disabled = new HashSet<>(stringList(state(c), "disabled"));
             Set<String> present = packages(adb, "");
@@ -282,7 +292,7 @@ final class HomeMode {
                     adb.shell("cmd package set-home-activity " + HOME_ACTIVITY);
                     fixed.add(Ui.tr("o Início", "the home screen"));
                 }
-                if (!adb.shell("settings get secure screensaver_components").contains(DREAM)) {
+                if (OWN_DREAM && !adb.shell("settings get secure screensaver_components").contains(DREAM)) {
                     adb.shell("settings put secure screensaver_components " + DREAM);
                     fixed.add(Ui.tr("a tela de descanso", "the screensaver"));
                 }
@@ -309,7 +319,7 @@ final class HomeMode {
         if (homePkg != null && !homePkg.equals(PKG)) out.add(homePkg);
         out.add(GOOGLE_SETUP);
         String dreamPkg = packageOf(dream);
-        if (dreamPkg != null && !dreamPkg.equals(PKG) && !dreamPkg.equals(homePkg)) out.add(dreamPkg);
+        if (OWN_DREAM && dreamPkg != null && !dreamPkg.equals(PKG) && !dreamPkg.equals(homePkg)) out.add(dreamPkg);
         out.addAll(Arrays.asList(DEBLOAT));
         if (Config.DISABLE_ASSISTANT) out.addAll(Arrays.asList(ASSISTANT));
         return out;
@@ -318,14 +328,23 @@ final class HomeMode {
     /** The home screen in use now ("package/activity"): the HOME role holder, among the TV's home screens. */
     private static String currentHome(Adb adb) throws IOException {
         String holder = homeHolder(adb);
-        if (holder.isEmpty() || holder.contains(PKG)) return null;
+        if (holder.contains(PKG)) return null;
         String list = adb.shell("cmd package query-activities --brief --user 0 -a android.intent.action.MAIN"
                 + " -c android.intent.category.HOME");
+        // No HOME role (Android 9) and no default yet (ours is installed, so the system would ask): if there is exactly
+        // one other real home screen besides ours and Settings' FallbackHome, that's the TV's own.
+        String only = null;
+        int others = 0;
         for (String line : list.split("\n")) {
             line = line.trim();
-            if (line.startsWith(holder + "/")) return line;
+            if (!line.contains("/") || line.contains(" ")) continue;
+            if (!holder.isEmpty() && line.startsWith(holder + "/")) return line;
+            if (line.startsWith(PKG + "/") || line.startsWith("com.android.tv.settings/")
+                    || line.startsWith("com.android.settings/")) continue;
+            only = line;
+            others++;
         }
-        return null;
+        return holder.isEmpty() && others == 1 ? only : null;
     }
 
     /**

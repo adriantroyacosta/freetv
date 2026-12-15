@@ -87,7 +87,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** shelf_rows=2: the shelf wraps after shelf_columns apps, 16:9 tiles, growing upward from the same bottom. */
     private static final float SHELF_ROW_GAP = 32;
     /** How much taller the shelf layers are with the second row (a 16:9 row and its gap, rounded up). */
-    private static final float SHELF_EXTRA = Config.SHELF_ROWS > 1 ? 160 : 0;
+    private static final float SHELF_EXTRA = Config.MINIMAL ? 270 : (Config.SHELF_ROWS > 1 ? 160 : 0);
     private static final int L_INK = 0xFF1D1D1F, L_DIM = 0xFF6E6E73, L_FAINT = 0xFF8E8E93;
     private static final String[] TABS = {"Explorar", "Filmes", "Séries"};
     private static final String[] TABS_EN = {"Explore", "Movies", "Shows"};
@@ -138,7 +138,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static final Map<String, int[]> TILE_STYLE = new HashMap<>();
     static {
         TILE_STYLE.put("netflix", new int[] {0xFF0A0A0A, 0xFF000000, 0});
-        TILE_STYLE.put("youtube", new int[] {0xFF1C1C1E, 0xFF09090A, 0});
+        TILE_STYLE.put("youtube", new int[] {0xFFFFFFFF, 0xFFF2F2F7, 2});
         TILE_STYLE.put("globoplay", new int[] {0xFFFF8A1F, 0xFFFF2D5A, 1});
         TILE_STYLE.put("prime", new int[] {0xFF2AA8FF, 0xFF0A68D4, 1});
         TILE_STYLE.put("disney", new int[] {0xFF173584, 0xFF08143F, 0});
@@ -274,6 +274,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!running) return;
+            if (Config.MINIMAL) {
+                if (updateClock()) heroLayer.invalidate();
+                handler.postDelayed(this, 15_000);
+                return;
+            }
             data.refreshIfStale();
             recs.refreshIfStale();
             checkNotices();
@@ -283,6 +288,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             handler.postDelayed(this, 15_000);
         }
     };
+    private boolean frameScheduled;
+
+    private void wake() {
+        if (!running || frameScheduled) return;
+        frameScheduled = true;
+        lastNanos = 0;
+        Choreographer.getInstance().postFrameCallback(this);
+    }
 
     HomeView(Activity a) {
         super(a);
@@ -334,26 +347,29 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         resumedAt = SystemClock.uptimeMillis();
         lastNanos = 0;
         lastStep = 0;
-        data.addListener(this);
-        recs.addListener(this);
-        data.refreshIfStale();
-        recs.refreshIfStale();
-        if (tvInputs != null) tvInputs.registerCallback(inputCallback, handler);
+        if (!Config.MINIMAL) {
+            data.addListener(this);
+            recs.addListener(this);
+            data.refreshIfStale();
+            recs.refreshIfStale();
+            if (tvInputs != null) tvInputs.registerCallback(inputCallback, handler);
+            checkNotices();
+            updatePalette();
+            updatePicks();
+        }
         handler.postDelayed(tick, 15_000);
-        checkNotices();
         reload();
-        updatePalette();
-        updatePicks();
         if (sheetOpen) closeSheet();
         sheet.snap(sheet.target);
         motionDirty = true;
         invalidateAll();
-        Choreographer.getInstance().postFrameCallback(this);
+        wake();
     }
 
     void pause() {
         if (!running) return;
         running = false;
+        frameScheduled = false;
         Choreographer.getInstance().removeFrameCallback(this);
         handler.removeCallbacks(tick);
         data.removeListener(this);
@@ -386,14 +402,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (tab != FIRST_TAB) selectTab(FIRST_TAB);
         retarget(!animated);
         motionDirty = true;
+        wake();
     }
 
     /** The three corner buttons, with their names in the current language. */
     private void makeLightButtons() {
         lightButtons.clear();
-        lightButtons.add(HomeApps.action(HomeApps.LIVE_TV, "live", Ui.tr("TV aberta", "Live TV"), "live_tv"));
-        lightButtons.add(HomeApps.action(HomeApps.INPUTS, "inputs", Ui.tr("Entradas HDMI", "HDMI Inputs"), "hdmi"));
-        lightButtons.add(HomeApps.action(HomeApps.SETTINGS, "settings", Ui.tr("Configurações", "Settings"), "settings"));
+        if (Config.MINIMAL) {
+            lightButtons.add(HomeApps.action(HomeApps.LIVE_TV, "live", Ui.tr("TV aberta", "Live TV"), "live_tv"));
+            lightButtons.add(HomeApps.action(HomeApps.ALL_APPS, "all", Ui.tr("Todos os Apps", "All Apps"), "apps"));
+            lightButtons.add(HomeApps.action(HomeApps.ANDROID_SETTINGS, "tv-settings", Ui.tr("Ajustes da TV", "TV Settings"), "settings"));
+        } else {
+            lightButtons.add(HomeApps.action(HomeApps.LIVE_TV, "live", Ui.tr("TV aberta", "Live TV"), "live_tv"));
+            lightButtons.add(HomeApps.action(HomeApps.INPUTS, "inputs", Ui.tr("Entradas HDMI", "HDMI Inputs"), "hdmi"));
+            lightButtons.add(HomeApps.action(HomeApps.SETTINGS, "settings", Ui.tr("Configurações", "Settings"), "settings"));
+        }
     }
 
     private static String[] tabs() {
@@ -525,15 +548,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         pricePaint.setTextAlign(Paint.Align.RIGHT);
         changePaint = Ui.numbers(Ui.semibold, 21 * k, 0xFFFFFFFF);
         changePaint.setTextAlign(Paint.Align.CENTER);
-        sheetTitle = Ui.text(Ui.displaySemibold, 40 * k, 0xFFFFFFFF);
+        sheetTitle = Ui.text(Ui.displaySemibold, 40 * k, Config.MINIMAL ? 0xFF2E3138 : 0xFFFFFFFF);
         sheetTitle.setTextAlign(Paint.Align.CENTER);
-        gridLabel = new TextPaint(Ui.text(Ui.medium, 24 * k, 0x99FFFFFF));
+        gridLabel = new TextPaint(Ui.text(Ui.medium, 24 * k, Config.MINIMAL ? 0xFF6B707B : 0x99FFFFFF));
         gridLabel.setTextAlign(Paint.Align.CENTER);
         toastPaint = new TextPaint(Ui.text(Ui.medium, 26 * k, 0xF2FFFFFF));
-        shadow.setMaskFilter(new BlurMaskFilter(26 * k, BlurMaskFilter.Blur.NORMAL));
-        shadowSoft.setMaskFilter(new BlurMaskFilter(12 * k, BlurMaskFilter.Blur.NORMAL));
-        shadowDeep.setMaskFilter(new BlurMaskFilter(30 * k, BlurMaskFilter.Blur.NORMAL));
-        halo.setMaskFilter(new BlurMaskFilter(22 * k, BlurMaskFilter.Blur.NORMAL));
+        if (!Config.MINIMAL) {
+            shadow.setMaskFilter(new BlurMaskFilter(26 * k, BlurMaskFilter.Blur.NORMAL));
+            shadowSoft.setMaskFilter(new BlurMaskFilter(12 * k, BlurMaskFilter.Blur.NORMAL));
+            shadowDeep.setMaskFilter(new BlurMaskFilter(30 * k, BlurMaskFilter.Blur.NORMAL));
+            halo.setMaskFilter(new BlurMaskFilter(22 * k, BlurMaskFilter.Blur.NORMAL));
+        }
         border.setStyle(Paint.Style.STROKE);
         border.setStrokeWidth(2 * k);
         rim.setStyle(Paint.Style.STROKE);
@@ -543,6 +568,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // MARK: - Frames: 60 per second while something moves; nothing is redrawn when still
 
     @Override public void doFrame(long frameTimeNanos) {
+        frameScheduled = false;
         if (!running) return;
         float dt = lastNanos == 0 ? 1 / 60f : Math.min(0.05f, (frameTimeNanos - lastNanos) / 1e9f);
         lastNanos = frameTimeNanos;
@@ -580,8 +606,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (updateClock()) {
             layoutStatus();
             status.invalidate();
-            if (hero != null && hero.clock) {
-                refreshHero(false);
+            if (Config.MINIMAL || (hero != null && hero.clock)) {
+                if (hero != null && hero.clock) refreshHero(false);
                 heroLayer.invalidate();
             }
         }
@@ -590,7 +616,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         boolean busy = tilesMoving || statusMoving || heroMoving || drawerItemsMoving || gridMoving || drawerMoving
                 || sheetMoving || toastFading || heroFading || bgFading || nightMoving || sheetOpen || sheet.value > 0.001f
                 || drawerOpen || drawer.value > 0.001f;
-        Choreographer.getInstance().postFrameCallback(this);
+        if (busy || !Config.MINIMAL) wake();
     }
 
     private static boolean step(Spring[] springs, float dt) {
@@ -768,7 +794,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Day or night right now (from the sun at your location); `animate`: with the transition. */
     private void checkNight(boolean animate) {
-        boolean want = data.isNight(System.currentTimeMillis());
+        boolean want = !Config.MINIMAL && data.isNight(System.currentTimeMillis());
         if (want == nightTarget) return;
         nightTarget = want;
         if (animate && running) {
@@ -1008,13 +1034,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         int n = shelf.size();
         int cols = Config.SHELF_ROWS > 1 ? Math.max(1, Math.min(n, Config.SHELF_COLUMNS)) : Math.max(1, n);
         int rows = (n + cols - 1) / cols;
-        float pad = SHELF_PAD * k, gap = TILE_GAP * k * (cols > 8 ? 0.6f : 1), rowGap = SHELF_ROW_GAP * k;
+        float pad = SHELF_PAD * k, gap = (Config.MINIMAL ? 64 : TILE_GAP * (cols > 8 ? 0.6f : 1)) * k, rowGap = SHELF_ROW_GAP * k;
         float full = (CONTENT_R - MARGIN) * k;
-        float tw = Math.min(TILE_MAX_W * k, (full - Math.max(0, cols - 1) * gap) / cols);
-        float th = rows > 1 ? tw * 9 / 16 : L_TILE_H * k;
+        float maxW = (Config.MINIMAL ? 380 : TILE_MAX_W) * k;
+        float tw = Math.min(maxW, (full - Math.max(0, cols - 1) * gap) / cols);
+        float th = Config.MINIMAL ? tw * 9 / 16 : (rows > 1 ? tw * 9 / 16 : L_TILE_H * k);
         float width = cols * tw + Math.max(0, cols - 1) * gap, left = (w - width) / 2f;
         float height = Math.max(1, rows) * th + Math.max(0, rows - 1) * rowGap;
-        float top = (L_PLATTER_TOP + L_TILE_H) * k - height;   // the bottom stays put: more rows grow upward
+        float top = Config.MINIMAL ? 580 * k : (L_PLATTER_TOP + L_TILE_H) * k - height;   // the bottom stays put: more rows grow upward
         platterRect.set(left - pad, top, left + width + pad, top + height + 2 * pad);
         for (int i = 0; i < n; i++) {
             float x = left + (i % cols) * (tw + gap), y = top + pad + (i / cols) * (th + rowGap);
@@ -1030,10 +1057,22 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void drawPlatter(Canvas c) {
         if (shelf.isEmpty()) return;
         float radius = (TILE_RADIUS + SHELF_PAD) * k;
-        tmp.set(platterRect);
-        tmp.offset(0, 18 * k);
-        shadow.setColor(tone(0x1F000000, 0x52000000));
-        c.drawRoundRect(tmp, radius, radius, shadow);
+        if (!Config.MINIMAL) {
+            tmp.set(platterRect);
+            tmp.offset(0, 18 * k);
+            shadow.setColor(tone(0x1F000000, 0x52000000));
+            c.drawRoundRect(tmp, radius, radius, shadow);
+        }
+        if (Config.MINIMAL) {
+            fill.setShader(null);
+            fill.setColor(0xB8FFFFFF);
+            c.drawRoundRect(platterRect, radius, radius, fill);
+            rim.setShader(null);
+            rim.setColor(0xCCFFFFFF);
+            rim.setStrokeWidth(2f * k);
+            c.drawRoundRect(platterRect, radius, radius, rim);
+            return;
+        }
         // White glass by day; smoked glass at night.
         scene.liquid(c, platterRect, radius, tone(0xFFFFFFFF, SMOKE), tone(0.42f, 0.12f), tone(0.03f, 0.08f),
                 tone(30, 34) * k, tone(22, 28) * k, tone(0.65f, 0.95f), 1);
@@ -1109,14 +1148,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float r = r0 * s;
         // Shadow at the resting icon size, enlarged by the transform (so the blur stays cached): short at rest, deep
         // and lower when focused.
-        c.save();
-        c.translate(cx, cy);
-        c.scale(s, s);
-        tmp.set(-bw / 2, -bh / 2, bw / 2, bh / 2);
-        tmp.offset(0, (4 + 14 * f) * k);
-        shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.14f, 0.3f) + tone(0.18f, 0.3f) * fc));
-        c.drawRoundRect(tmp, r0, r0, shadowDeep);
-        c.restore();
+        if (!Config.MINIMAL) {
+            c.save();
+            c.translate(cx, cy);
+            c.scale(s, s);
+            tmp.set(-bw / 2, -bh / 2, bw / 2, bh / 2);
+            tmp.offset(0, (4 + 14 * f) * k);
+            shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.14f, 0.3f) + tone(0.18f, 0.3f) * fc));
+            c.drawRoundRect(tmp, r0, r0, shadowDeep);
+            c.restore();
+        }
         int[] style = TILE_STYLE.get(it.key);
         if (it.logo != null && style != null) {
             tileFill.setShader(new LinearGradient(0, cell.top, 0, cell.bottom, style[0], style[1], Shader.TileMode.CLAMP));
@@ -1145,6 +1186,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 c.drawBitmap(it.tile, crop, cell, bitmapPaint);
             }
             c.restore();
+        }
+        if (Config.MINIMAL) {
+            rim.setShader(null);
+            rim.setColor(Ui.alpha(0xFF2E3138, 0.08f + 0.24f * fc));
+            rim.setStrokeWidth((1.5f + 1.8f * fc) * k);
+            c.drawRoundRect(cell, r, r, rim);
         }
     }
 
@@ -1468,12 +1515,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         retarget(false);
         sheet.target = 1;
         gridDirty = true;
+        wake();
     }
 
     private void closeSheet() {
         sheetOpen = false;
         sheet.target = 0;
         retarget(false);
+        wake();
     }
 
     private void retargetGrid(boolean snap) {
@@ -1492,7 +1541,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private void drawSheet(Canvas c) {
-        c.drawColor(0xA8000000);
+        c.drawColor(Config.MINIMAL ? 0xFFE6E9EF : 0xA8000000);
         float shift = scroll.value * GRID_ROW * k;
         c.drawText(Ui.tr("Todos os Apps", "All Apps"), w / 2f, 124 * k - shift, sheetTitle);
         int n = others.size();
@@ -1514,7 +1563,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             float f = gridFocus[i].value;
             drawCard(c, others.get(i).tile, base, GRID_RADIUS * k, f, 0.08f);
             if (sheetOpen && i == gridIndex) focusedCell.set(cell);
-            gridLabel.setColor(blend(0x99FFFFFF, 0xFFFFFFFF, Ui.clamp(f)));
+            gridLabel.setColor(Config.MINIMAL ? blend(0xFF6B707B, 0xFF2E3138, Ui.clamp(f)) : blend(0x99FFFFFF, 0xFFFFFFFF, Ui.clamp(f)));
             c.drawText(gridLabels[i], base.centerX(), base.bottom + (40 + 6 * f) * k, gridLabel);
         }
     }
@@ -1526,7 +1575,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         cell.set(cx - base.width() * s / 2, cy - base.height() * s / 2, cx + base.width() * s / 2, cy + base.height() * s / 2);
         float r = radius * s;
         float fc = Ui.clamp(f);
-        if (f > 0.01f) {
+        if (!Config.MINIMAL && f > 0.01f) {
             tmp.set(cell);
             tmp.offset(0, 16 * k * f);
             shadow.setColor(Ui.alpha(0xFF000000, 0.55f * fc));
@@ -1542,17 +1591,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                     Ui.alpha(0xFFFFFFFF, 0.1f * fc), 0x00FFFFFF, Shader.TileMode.CLAMP));
             c.drawRect(cell, sheen);
         }
-        if (fc < 0.99f) {
+        if (!Config.MINIMAL && fc < 0.99f) {
             veil.setColor(Ui.alpha(0xFF000000, 0.08f * (1 - fc)));
             c.drawRect(cell, veil);
         }
         c.restore();
-        border.setColor(0x14FFFFFF);
+        border.setColor(Config.MINIMAL ? 0x1F000000 : 0x14FFFFFF);
         c.drawRoundRect(cell, r, r, border);
         if (f > 0.01f) {
             rim.setShader(null);
-            rim.setColor(Ui.alpha(0xFFFFFFFF, 0.4f * fc));
-            rim.setStrokeWidth(1.5f * k);
+            rim.setColor(Ui.alpha(Config.MINIMAL ? L_INK : 0xFFFFFFFF, (Config.MINIMAL ? 0.55f : 0.4f) * fc));
+            rim.setStrokeWidth((Config.MINIMAL ? 3f : 1.5f) * k);
             c.drawRoundRect(cell, r, r, rim);
             rim.setStrokeWidth(2.5f * k);
         }
@@ -1653,6 +1702,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // MARK: - Keys: only the arrows, OK and Back (system keys pass through to the system)
 
     boolean onKey(KeyEvent e) {
+        wake();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -1731,7 +1781,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                         return;
                     }
                 } else {
-                    if (drawerItems.isEmpty()) return;
+                    if (Config.MINIMAL || drawerItems.isEmpty()) return;
                     openDrawer();
                 }
                 break;
@@ -1932,7 +1982,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // Drawer open: the background lightens (by day) or darkens (at night), as a filter on the drawing itself.
         android.graphics.ColorFilter v = veil(tone(0.32f, 0.42f) * Ui.clamp(drawer.value), blend(0xFFFFFFFF, 0xFF000000, night));
         if (bgTo == null || (fading && bgFrom == null)) {
-            if (lightGradient == null) lightGradient = new LinearGradient(0, 0, 0, h, 0xFFF5F5F7, 0xFFE2E2E7, Shader.TileMode.CLAMP);
+            if (lightGradient == null) lightGradient = Config.MINIMAL
+                    ? new LinearGradient(0, 0, 0, h, 0xFFEAECEF, 0xFFD4D9E2, Shader.TileMode.CLAMP)
+                    : new LinearGradient(0, 0, 0, h, 0xFFF5F5F7, 0xFFE2E2E7, Shader.TileMode.CLAMP);
             if (nightGradient == null) nightGradient = new LinearGradient(0, 0, 0, h, 0xFF1C1C1E, 0xFF0B0B0D, Shader.TileMode.CLAMP);
             fill.setColorFilter(v);
             if (night < 0.999f) {
@@ -1961,6 +2013,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void drawLightTop(Canvas c) {
         applyTone();
+        if (Config.MINIMAL) {
+            long now = System.currentTimeMillis();
+            String clock = clockText != null && !clockText.isEmpty() ? clockText : Ui.clock(now);
+            String date = Ui.date(now);
+            if (!date.isEmpty()) date = Character.toUpperCase(date.charAt(0)) + date.substring(1);
+            Paint cp = Ui.numbers(Ui.displaySemibold, 200 * k, 0xFF2E3138);
+            Paint dp = Ui.text(Ui.medium, 42 * k, 0xFF6B707B);
+            c.drawText(clock, (w - cp.measureText(clock)) / 2f, 350 * k, cp);
+            c.drawText(date, (w - dp.measureText(date)) / 2f, 428 * k, dp);
+            return;
+        }
         String hello = Ui.tr("Para você", "For You");
         c.drawText(hello, MARGIN * k - Ui.leftBearing(lTitle, hello), L_TITLE_BASE * k, lTitle);
         // Text tabs (the selected one in bold, in the main text color); with focus on the tabs, the selected one gets
@@ -2055,23 +2118,35 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      */
     private void drawLightButtons(Canvas c) {
         applyTone();
-        for (int i = 0; i < 3; i++) {
+        for (int i = Config.MINIMAL ? 1 : 0; i < 3; i++) {
             RectF r = topRects[3 + i];
             float f = Ui.clamp(topFocus[3 + i].value), s = 1 + 0.1f * f, rad = r.width() / 2 * s;
             cell.set(r.centerX() - rad, r.centerY() - rad, r.centerX() + rad, r.centerY() + rad);
-            tmp.set(cell);
-            tmp.offset(0, (6 + 8 * f) * k);
-            shadow.setColor(Ui.alpha(0xFF000000, tone(0.1f, 0.3f) + tone(0.14f, 0.2f) * f));
-            c.drawRoundRect(tmp, rad, rad, shadow);
-            scene.liquid(c, cell, rad, tone(0xFFFFFFFF, SMOKE), tone(0.55f, 0.5f), tone(0.02f, 0.01f), 12 * k, 8 * k,
-                    tone(0.6f, 0.45f), 1 - f);
-            if (f > 0.01f) {
+            if (!Config.MINIMAL) {
+                tmp.set(cell);
+                tmp.offset(0, (6 + 8 * f) * k);
+                shadow.setColor(Ui.alpha(0xFF000000, tone(0.1f, 0.3f) + tone(0.14f, 0.2f) * f));
+                c.drawRoundRect(tmp, rad, rad, shadow);
+            }
+            if (Config.MINIMAL) {
                 fill.setShader(null);
-                fill.setColor(Ui.alpha(0xFFFFFFFF, f));
+                fill.setColor(blend(0xB8FFFFFF, 0xFFFFFFFF, f));
                 c.drawCircle(cell.centerX(), cell.centerY(), rad, fill);
+                rim.setShader(null);
+                rim.setColor(blend(0xCCFFFFFF, 0x402E3138, f));
+                rim.setStrokeWidth((1.5f + f) * k);
+                c.drawCircle(cell.centerX(), cell.centerY(), rad, rim);
+            } else {
+                scene.liquid(c, cell, rad, tone(0xFFFFFFFF, SMOKE), tone(0.55f, 0.5f), tone(0.02f, 0.01f), 12 * k, 8 * k,
+                        tone(0.6f, 0.45f), 1 - f);
+                if (f > 0.01f) {
+                    fill.setShader(null);
+                    fill.setColor(Ui.alpha(0xFFFFFFFF, f));
+                    c.drawCircle(cell.centerX(), cell.centerY(), rad, fill);
+                }
             }
             Symbols.draw(getContext(), c, lightButtons.get(i).symbol, cell.centerX(), cell.centerY(), 27 * k * s,
-                    blend(tone(L_INK, 0xEBFFFFFF), L_INK, f));
+                    Config.MINIMAL ? blend(0xFF454952, 0xFF1C1C1E, f) : blend(tone(L_INK, 0xEBFFFFFF), L_INK, f));
             if (f > 0.01f) {
                 String label = lightButtons.get(i).label;
                 float half = lTip.measureText(label) / 2;
@@ -2088,6 +2163,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 if (dy >= 0 || shelf.isEmpty()) return false;
                 if (shelfIndex >= shelfCols) {
                     shelfIndex -= shelfCols;   // the row above
+                } else if (Config.MINIMAL) {
+                    zone = Z_TOP;
+                    topIndex = 4;              // All Apps (4) and Device Settings (5)
                 } else if (cards.isEmpty()) {
                     zone = Z_TOP;
                     topIndex = tab;
@@ -2111,7 +2189,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 break;
             case Z_TOP:
                 if (dx != 0) {
-                    int next = Math.max(FIRST_TAB, Math.min(5, topIndex + dx));
+                    int minTop = Config.MINIMAL ? 4 : FIRST_TAB;
+                    int next = Math.max(minTop, Math.min(5, topIndex + dx));
                     if (next == topIndex) return true;
                     topIndex = next;
                     if (topIndex < 3) selectTab(topIndex);   // like Apple TV tabs: focusing a tab selects it

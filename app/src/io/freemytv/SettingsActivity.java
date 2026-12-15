@@ -84,6 +84,7 @@ public class SettingsActivity extends Activity {
     }
 
     void showPreview() {
+        if (!HomeMode.OWN_DREAM) return;   // the screensaver needs Android 10+ (RenderNode)
         preview = new DreamView(this);
         setContentView(preview);
         preview.start();

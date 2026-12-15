@@ -137,10 +137,38 @@ final class HomeApps {
             it.logo = shelfLogo(c, d[0], d[2], d[4], extract);
             if (it.logo != null) it.logoInk = ink(it.logo);
             it.logoDark = ownLogoCached(c, d[0] + "-dark");
+            if (it.logoDark == null && it.logo != null && "youtube".equals(d[0])) it.logoDark = darkYoutubeLogo(it.logo);
             it.logoScale = Float.parseFloat(d[5]);
             items.add(it);
         }
         return items;
+    }
+
+    /** Turns the white "YouTube" wordmark dark for a white card, keeping the red play button and its white triangle. */
+    private static Bitmap darkYoutubeLogo(Bitmap src) {
+        int w = src.getWidth(), h = src.getHeight();
+        int[] px = new int[w * h];
+        src.getPixels(px, 0, w, 0, 0, w, h);
+        // Find rightmost red pixel (the end of the play icon) so only the wordmark to its right is darkened.
+        int redMaxX = 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int p = px[y * w + x];
+                int a = p >>> 24, r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+                if (a > 80 && r > 150 && r > g + 60 && r > b + 60 && x > redMaxX) redMaxX = x;
+            }
+        }
+        int cut = redMaxX > 0 ? redMaxX + 2 : Math.round(w * 0.34f);
+        for (int y = 0; y < h; y++) {
+            for (int x = cut; x < w; x++) {
+                int p = px[y * w + x];
+                int a = p >>> 24;
+                if (a > 0) px[y * w + x] = (a << 24) | 0x001C1C1E;
+            }
+        }
+        Bitmap out = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
+        out.setHasMipMap(true);
+        return out;
     }
 
     /** shelf_apps in config.properties (packages, in order), or else SHELF's. */
@@ -335,7 +363,8 @@ final class HomeApps {
         if (intent == null) return false;
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            a.startActivity(intent, ActivityOptions.makeScaleUpAnimation(from, x, y, Math.max(w, 1), Math.max(h, 1)).toBundle());
+            if (Config.MINIMAL) a.startActivity(intent);
+            else a.startActivity(intent, ActivityOptions.makeScaleUpAnimation(from, x, y, Math.max(w, 1), Math.max(h, 1)).toBundle());
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             AppLog.w("couldn't open " + it.label + ": " + e.getMessage());
