@@ -105,108 +105,137 @@ final class HomeMode {
 
     static void applyNow(Context c, String mode) {
         synchronized (RUN) {
-            if (FREE.equals(mode)) applyFree(c); else applyOriginal(c);
+            JSONObject state = state(c);
+            if (ORIGINAL.equals(mode) && needsRestore(state)) {
+                applyOriginal(c, true);
+            } else if (FREE.equals(mode) && !needsRestore(state)) {
+                applyFree(c);
+            }
         }
+    }
+
+    static boolean needsRestore(JSONObject s) {
+        return FREE.equals(s.optString("mode")) || ModePlan.needsRestore(s.optBoolean("pendingRestore"),
+                s.optBoolean("homeReverted"), s.optJSONArray("disabled") == null ? 0 : s.optJSONArray("disabled").length());
     }
 
     private static void applyFree(Context c) {
         JSONObject s = state(c);
         try (Adb adb = connect(c, s)) {
-            // The TV's own home screen and screensaver, recorded once (before ours replace them) so "original" restores
-            // exactly what was there, on any brand.
-            String home = originalHome(s);
-            if (home.isEmpty() || home.startsWith(PKG + "/")) {
-                String found = currentHome(adb);
-                home = found != null ? realHome(found) : "";
-            }
-            String dream = s.optString("originalDream", "");
-            if (dream.isEmpty()) dream = defaultDream(adb);
+            String found = currentHome(adb);
+            if (found == null) throw new IOException(Ui.tr("Início atual desconhecido", "Unknown current home screen",
+                    "No se pudo identificar el inicio actual"));
+            String home = realHome(found);
+            String dream = defaultDream(adb);
+            String components = ModePlan.readDream(adb::shell);
             JSONObject latest = state(c);
-            latest.put("originalHome", home).put("originalDream", dream);
-            save(c, latest);
+            latest.put("originalHome", home).put("originalDream", dream).put("originalComponents", components);
+            saveRequired(c, latest);
             JSONObject origMetrics = metrics(latest, ORIGINAL);
             if ((origMetrics == null || !origMetrics.has("homeMs") || !origMetrics.has("memAvailableMB") || !origMetrics.has("homePssMB")) && !home.isEmpty()) {
                 busy(c, Ui.tr("Medindo o Início original…", "Measuring the original home screen…"));
-                measureHomeTime(c, adb, ORIGINAL);
-                measureMemory(c, adb, ORIGINAL);
+                try {
+                    measureHomeTime(c, adb, ORIGINAL);
+                    measureMemory(c, adb, ORIGINAL);
+                } catch (Exception e) {
+                    AppLog.w("original measurement failed: " + e);
+                }
             }
             busy(c, Ui.tr("Trocando o Início e a tela de descanso…", "Switching the home screen and screensaver…"));
-            check(adb.shell("cmd package set-home-activity " + HOME_ACTIVITY), "Success",
-                    Ui.tr("o Android não aceitou o novo Início", "Android didn't accept the new home screen"));
-            adb.shell("settings put secure screensaver_components " + DREAM);
-            List<String> targets = targets(home, dream);
-            Set<String> disabled = new HashSet<>(stringList(state(c), "disabled"));
-            Set<String> present = packages(adb, "");
+            Set<String> enabled = packages(adb, "-e");
+            if (!enabled.contains(packageOf(home))) throw new IOException("Original home unavailable");
+            Set<String> plan = ModePlan.select(targets(home, dream), enabled, PROTECTED);
+            // Commit the recovery plan before the first system change, including a reboot mid-command.
+            s = state(c);
+            s.put("pendingRestore", true).put("disabled", new JSONArray(sorted(plan)));
+            saveRequired(c, s);
+            setHome(adb);
+            ModePlan.setDream(adb::shell, DREAM);
+            Set<String> disabled = new HashSet<>();
             int done = 0;
-            for (String pkg : targets) {
-                done++;
-                busy(c, Ui.tr("Desligando apps (", "Turning off apps (") + done + "/" + targets.size() + ")…");
-                if (PROTECTED.contains(pkg) || !present.contains(pkg)) continue;
-                String out = adb.shell("pm disable-user --user 0 " + pkg);
-                if (out.contains("disabled-user")) disabled.add(pkg);
-                else AppLog.w("could not turn off " + pkg + ": " + out.trim());
+            for (String pkg : plan) {
+                busy(c, Ui.tr("Desligando apps (", "Turning off apps (") + ++done + "/" + plan.size() + ")…");
+                if (adb.shell("pm disable-user --user 0 " + pkg).contains("disabled-user")) disabled.add(pkg);
+                else AppLog.w("could not turn off " + pkg);
             }
             Watchdog.clear(c);
             s = state(c);
             s.put("mode", FREE).put("since", System.currentTimeMillis()).put("homeReverted", false)
                     .put("disabled", new JSONArray(sorted(disabled)));
-            save(c, s);
+            s.remove("pendingRestore");
+            saveRequired(c, s);
             notice(c, Ui.tr("TVos ligado: Início e tela de descanso novos, " + disabled.size() + " apps desligados.",
                     "TVos is on: new home screen and screensaver, " + disabled.size() + " apps turned off.",
                     "TVos activado: nueva pantalla de inicio y protector de pantalla, " + disabled.size() + " apps desactivadas."));
-            busy(c, Ui.tr("Medindo o TVos…", "Measuring TVos…"));
-            measureHomeTime(c, adb, FREE);
-            measureMemory(c, adb, FREE);
-            done(c, null);
-            adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
-            ModeJob.schedule(c, ModeJob.MEMORY, FREE, 120_000);
+            finishSwitch(c, adb, FREE);
         } catch (Exception e) {
+            if (state(c).optBoolean("pendingRestore")) {
+                applyOriginal(c, false);
+                if (state(c).optBoolean("pendingRestore")) return;
+            }
             done(c, Ui.tr("Não deu para ligar o TVos: ", "Couldn't turn on TVos: ") + e.getMessage());
         }
     }
 
-    private static void applyOriginal(Context c) {
+    private static void setHome(Adb adb) throws IOException {
+        check(adb.shell("cmd package set-home-activity " + HOME_ACTIVITY), "Success",
+                Ui.tr("o Android não aceitou o novo Início", "Android didn't accept the new home screen"));
+    }
+
+    private static void finishSwitch(Context c, Adb adb, String mode) {
+        try {
+            busy(c, FREE.equals(mode) ? Ui.tr("Medindo o TVos…", "Measuring TVos…")
+                    : Ui.tr("Medindo o Início original…", "Measuring the original home screen…"));
+            measureHomeTime(c, adb, mode);
+            measureMemory(c, adb, mode);
+        } catch (Exception e) {
+            AppLog.w("measurement failed: " + e);
+        }
+        done(c, null);
+        try {
+            adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
+            ModeJob.schedule(c, ModeJob.MEMORY, mode, 120_000);
+        } catch (Exception e) {
+            AppLog.w("could not open home: " + e);
+        }
+    }
+
+    private static void applyOriginal(Context c, boolean manual) {
         JSONObject s = state(c);
-        try (Adb adb = connect(c, s)) {
-            busy(c, Ui.tr("Religando os apps…", "Turning the apps back on…"));
-            String home = originalHome(s);
-            Set<String> toEnable = new HashSet<>(stringList(s, "disabled"));
-            for (String pkg : targets(home, s.optString("originalDream", ""))) {
-                if (!Arrays.asList(DEBLOAT).contains(pkg) && !Arrays.asList(ASSISTANT).contains(pkg)) toEnable.add(pkg);
-            }
-            Set<String> present = packages(adb, "");
-            int done = 0;
-            List<String> failed = new ArrayList<>();
-            for (String pkg : sorted(toEnable)) {
-                done++;
-                busy(c, Ui.tr("Religando apps (", "Turning apps back on (") + done + "/" + toEnable.size() + ")…");
-                if (!present.contains(pkg)) continue;
-                // Checked: whatever didn't come back stays on the list (and in the notice); nothing disappears silently.
-                String out = adb.shell("pm enable " + pkg);
-                if (!out.contains("new state: enabled")) failed.add(pkg);
-            }
-            busy(c, Ui.tr("Devolvendo o Início original…", "Restoring the original home screen…"));
-            boolean homeOk = restoreHome(adb, home);
-            adb.shell("settings delete secure screensaver_components");
-            s = state(c);
-            s.put("mode", ORIGINAL).put("since", System.currentTimeMillis()).put("homeReverted", false)
-                    .put("disabled", new JSONArray(failed));
-            save(c, s);
-            if (failed.isEmpty() && homeOk) {
+        try {
+            s.put("pendingRestore", true);
+            saveRequired(c, s);
+            try (Adb adb = connect(c, s)) {
+                busy(c, Ui.tr("Religando os apps…", "Turning the apps back on…"));
+                String home = originalHome(s);
+                List<String> failed = ModePlan.restoreApps(adb::shell, stringList(s, "disabled"), packages(adb, "-d"));
+                busy(c, Ui.tr("Devolvendo o Início original…", "Restoring the original home screen…"));
+                boolean homeOk = restoreHome(adb, home);
+                ModePlan.setDream(adb::shell, s.optString("originalComponents", "null"));
+                s = state(c);
+                s.put("disabled", new JSONArray(failed));
+                if (!failed.isEmpty() || !homeOk) {
+                    saveRequired(c, s);
+                    if (!homeOk) failed.add(Ui.tr("o Início original", "the original home screen"));
+                    throw new IOException(String.join(", ", failed));
+                }
+                s.put("mode", ORIGINAL).put("since", System.currentTimeMillis()).put("homeReverted", false);
+                s.remove("pendingRestore");
+                saveRequired(c, s);
                 notice(c, Ui.tr("Modo original: Início, tela de descanso e apps de fábrica de volta.",
                         "Original mode: the factory home screen, screensaver and apps are back."));
-            } else {
-                List<String> problems = new ArrayList<>(failed);
-                if (!homeOk) problems.add(Ui.tr("o Início original", "the original home screen"));
-                notice(c, Ui.tr("Modo original, mas não consegui religar: ", "Original mode, but I couldn't turn back on: ")
-                        + String.join(", ", problems) + ".");
+                if (manual) {
+                    finishSwitch(c, adb, ORIGINAL);
+                } else {
+                    // Do not relaunch Settings for measurements during crash recovery.
+                    done(c, null);
+                    try {
+                        adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
+                    } catch (IOException e) {
+                        AppLog.w("could not open restored home: " + e);
+                    }
+                }
             }
-            busy(c, Ui.tr("Medindo o Início original…", "Measuring the original home screen…"));
-            measureHomeTime(c, adb, ORIGINAL);
-            measureMemory(c, adb, ORIGINAL);
-            done(c, null);
-            adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
-            ModeJob.schedule(c, ModeJob.MEMORY, ORIGINAL, 120_000);
         } catch (Exception e) {
             done(c, Ui.tr("Não deu para voltar ao original: ", "Couldn't go back to the original: ") + e.getMessage());
         }
@@ -216,34 +245,26 @@ final class HomeMode {
     private static boolean restoreHome(Adb adb, String home) throws IOException {
         if (home.isEmpty() && adb.shell("pm path " + packageOf(GOOGLE_HOME)).contains("package:")) home = GOOGLE_HOME;
         if (!home.isEmpty()) {
-            adb.shell("pm enable " + packageOf(home));
-            if (adb.shell("cmd package set-home-activity " + home).contains("Success")) return true;
+            return adb.shell("cmd package set-home-activity '" + home.replace("'", "'\\''") + "'").contains("Success");
         }
         adb.shell("cmd role remove-role-holder --user 0 android.app.role.HOME " + PKG);
         return !homeHolder(adb).contains(PKG);
     }
 
-    /** Safety net: our home screen crashed 3 times in a row. Only the home screen goes back; the rest stays. */
+    /** A crash recovery must restore the whole snapshot before reporting Original. */
     static void revertHomeNow(Context app) {
         synchronized (RUN) {
-            try (Adb adb = Adb.connect(app, 10_000, null)) {
-                JSONObject s = state(app);
-                String home = originalHome(s);
-                adb.shell("pm enable " + GOOGLE_SETUP);
-                restoreHome(adb, home);
-                String homePkg = packageOf(home);
-                JSONArray kept = new JSONArray();
-                for (String pkg : stringList(s, "disabled")) {
-                    if (!pkg.equals(GOOGLE_SETUP) && !pkg.equals(homePkg)) kept.put(pkg);
-                }
-                s.put("homeReverted", true).put("disabled", kept);
-                save(app, s);
-                notice(app, Ui.tr("O Início do TVos caiu 3 vezes seguidas; voltei para o Início original.",
-                        "The TVos home screen crashed 3 times in a row; I switched back to the original one."));
-                adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
-            } catch (Exception e) {
-                AppLog.w("could not give the home screen back: " + e.getMessage());
-            }
+            if (needsRestore(state(app))) applyOriginal(app, false);
+        }
+    }
+
+    /** Under RUN, a persisted progress message can only belong to an interrupted job. */
+    static void recoverNow(Context app) {
+        synchronized (RUN) {
+            JSONObject s = state(app);
+            if (s.optString("busy").isEmpty()) return;
+            if (s.optBoolean("pendingRestore") || s.optBoolean("homeReverted")) applyOriginal(app, false);
+            else done(app, null);
         }
     }
 
@@ -255,6 +276,15 @@ final class HomeMode {
     static void verifyNow(Context app) {
         synchronized (RUN) {
             JSONObject s = state(app);
+            if (s.optBoolean("pendingRestore") || s.optBoolean("homeReverted")
+                    || (needsRestore(s) && !FREE.equals(s.optString("mode")))) {
+                applyOriginal(app, false);
+                return;
+            }
+            if (!s.optString("busy").isEmpty()) {
+                done(app, null);
+                s = state(app);
+            }
             String fingerprint = Build.FINGERPRINT;
             boolean updated = !fingerprint.equals(s.optString("fingerprint", fingerprint));
             try {
@@ -264,37 +294,18 @@ final class HomeMode {
             if (!FREE.equals(s.optString("mode"))) return;
             List<String> fixed = new ArrayList<>();
             try (Adb adb = Adb.connect(app, 10_000, null)) {
-                Set<String> present = packages(adb, "");
-                Set<String> disabledNow = packages(adb, "-d");
-                boolean reverted = s.optBoolean("homeReverted");
-                String home = originalHome(s);
-                Set<String> wanted = new HashSet<>(stringList(s, "disabled"));
-                for (String pkg : targets(home, s.optString("originalDream", ""))) {
-                    if (!reverted || !(pkg.equals(packageOf(home)) || pkg.equals(GOOGLE_SETUP))) wanted.add(pkg);
-                }
-                Set<String> disabled = new HashSet<>(stringList(s, "disabled"));
-                for (String pkg : sorted(wanted)) {
-                    if (PROTECTED.contains(pkg) || !present.contains(pkg)) continue;
-                    if (disabledNow.contains(pkg)) {
-                        disabled.add(pkg);
-                        continue;
-                    }
-                    if (adb.shell("pm disable-user --user 0 " + pkg).contains("disabled-user")) {
-                        disabled.add(pkg);
-                        fixed.add(pkg);
-                    }
-                }
-                if (!reverted && !homeHolder(adb).contains(PKG)) {
-                    adb.shell("cmd package set-home-activity " + HOME_ACTIVITY);
+                if (!PKG.equals(homeHolder(adb))) {
+                    setHome(adb);
                     fixed.add(Ui.tr("o Início", "the home screen"));
                 }
-                if (!adb.shell("settings get secure screensaver_components").contains(DREAM)) {
-                    adb.shell("settings put secure screensaver_components " + DREAM);
+                if (!DREAM.equals(ModePlan.readDream(adb::shell))) {
+                    ModePlan.setDream(adb::shell, DREAM);
                     fixed.add(Ui.tr("a tela de descanso", "the screensaver"));
                 }
-                JSONObject latest = state(app);
-                latest.put("disabled", new JSONArray(sorted(disabled)));
-                save(app, latest);
+                // Verification may only touch packages recorded by this activation.
+                for (String pkg : ModePlan.select(stringList(s, "disabled"), packages(adb, "-e"), PROTECTED)) {
+                    if (adb.shell("pm disable-user --user 0 " + pkg).contains("disabled-user")) fixed.add(pkg);
+                }
             } catch (Exception e) {
                 notice(app, Ui.tr("Não consegui conferir o TVos: ", "Couldn't check TVos: ") + e.getMessage());
                 return;
@@ -324,7 +335,7 @@ final class HomeMode {
     /** The home screen in use now ("package/activity"): the HOME role holder, among the TV's home screens. */
     private static String currentHome(Adb adb) throws IOException {
         String holder = homeHolder(adb);
-        if (holder.isEmpty() || holder.contains(PKG)) return null;
+        if (holder.isEmpty() || holder.equals(PKG)) return null;
         String list = adb.shell("cmd package query-activities --brief --user 0 -a android.intent.action.MAIN"
                 + " -c android.intent.category.HOME");
         for (String line : list.split("\n")) {
@@ -376,10 +387,13 @@ final class HomeMode {
     /** Packages the shell sees (all; "-d" = only the disabled ones). The app alone can't see the ones it doesn't declare. */
     private static Set<String> packages(Adb adb, String flags) throws IOException {
         Set<String> out = new HashSet<>();
-        for (String line : adb.shell("pm list packages " + flags).split("\n")) {
+        for (String line : adb.shell("pm list packages --user 0 " + flags).split("\n")) {
             line = line.trim();
-            if (line.startsWith("package:")) out.add(line.substring(8));
+            if (line.isEmpty()) continue;
+            if (!line.startsWith("package:")) throw new IOException("Invalid package list");
+            out.add(line.substring(8));
         }
+        if (out.isEmpty() && !"-d".equals(flags)) throw new IOException("Package list unavailable");
         return out;
     }
 
@@ -479,12 +493,12 @@ final class HomeMode {
                     s = new JSONObject(new String(data, 0, read, StandardCharsets.UTF_8));
                 } catch (IOException | JSONException ignored) {}
             }
-            if (s == null) s = defaults();
+            if (s == null) {
+                s = defaults();
+                syncLocal(c, s);
+            }
             // "metrics" (before "measured") could hold made-up numbers: drop them, the next switch measures again.
-            boolean stale = s.remove("metrics") != null;
-            // Only needed while the state doesn't say TVos yet (it asks the package manager).
-            boolean healed = !FREE.equals(s.optString("mode")) && syncLocal(c, s);
-            if (healed || stale) save(c, s);
+            s.remove("metrics");
             return s;
         }
     }
@@ -493,8 +507,7 @@ final class HomeMode {
      * Self-heals the state if the app's data was lost while it was already the TV's home screen. Measurements are
      * never filled in here: the comparison shows only what measureHomeTime and measureMemory really measured.
      */
-    private static boolean syncLocal(Context c, JSONObject s) {
-        boolean changed = false;
+    private static void syncLocal(Context c, JSONObject s) {
         try {
             android.content.Intent homeIntent = new android.content.Intent(android.content.Intent.ACTION_MAIN)
                     .addCategory(android.content.Intent.CATEGORY_HOME);
@@ -502,8 +515,7 @@ final class HomeMode {
             boolean isHomeNow = ri != null && ri.activityInfo != null && PKG.equals(ri.activityInfo.packageName);
             if (isHomeNow && !FREE.equals(s.optString("mode")) && s.optString("busy").isEmpty()) {
                 s.put("mode", FREE).put("homeReverted", false);
-                if (s.optString("originalHome").isEmpty()) s.put("originalHome", GOOGLE_HOME);
-                if (s.optString("originalDream").isEmpty()) s.put("originalDream", "com.google.android.apps.tv.dreamx/.DreamxService");
+                // With no snapshot, restoreHome checks whether the Google launcher exists.
                 if (s.optJSONArray("notices") == null) {
                     JSONArray notices = new JSONArray();
                     notices.put(new JSONObject().put("at", System.currentTimeMillis())
@@ -512,10 +524,8 @@ final class HomeMode {
                                     "TVos activo: pantalla de inicio y protector configurados.")));
                     s.put("notices", notices);
                 }
-                changed = true;
             }
         } catch (Exception ignored) {}
-        return changed;
     }
 
     private static JSONObject defaults() {
@@ -526,7 +536,11 @@ final class HomeMode {
         }
     }
 
-    static void save(Context c, JSONObject s) {
+    private static void saveRequired(Context c, JSONObject s) throws IOException {
+        if (!save(c, s)) throw new IOException("Could not save recovery state");
+    }
+
+    private static boolean save(Context c, JSONObject s) {
         synchronized (FILE_LOCK) {
             File dir = c.getFilesDir();
             File tmp = new File(dir, "home-state.json.tmp");
@@ -535,9 +549,11 @@ final class HomeMode {
                 out.getFD().sync();
             } catch (IOException e) {
                 AppLog.w("could not save the state: " + e.getMessage());
-                return;
+                return false;
             }
-            if (!tmp.renameTo(new File(dir, "home-state.json"))) AppLog.w("could not replace the state file");
+            if (tmp.renameTo(new File(dir, "home-state.json"))) return true;
+            AppLog.w("could not replace the state file");
+            return false;
         }
     }
 

@@ -78,7 +78,7 @@ Or open the folder in [Claude Code](https://claude.com/claude-code) and say *"In
 
 ## Going back
 
-- **TVos:** *TVos* → *Home Screen* → *Original*. The factory home screen, screensaver and every app come back. If the home screen ever crashes three times in five minutes, it switches back by itself. To remove it for good, switch to *Original* first, then uninstall it.
+- **TVos:** *TVos* → *Home Screen* → *Original*. Keep debugging enabled until the previous home screen, screensaver and apps are restored. After three crashes in five minutes or an interrupted switch, TVos attempts recovery automatically. If the connection fails, check debugging and select *Original* again before uninstalling. Older versions did not record custom screensavers or which apps were already disabled. For an existing installation, check those settings after the first restore.
 - **TVos Lite:** uninstall it.
 
 ## Settings

@@ -99,6 +99,7 @@ public class SettingsActivity extends Activity {
         private JSONObject state = new JSONObject();
         private int screen = MAIN, focus;
         private boolean running, okDown, backDown;
+        private long nextRecoveryCheck;
         private long startedAt, lastNanos, pendingAt, lastSky, restoreAskedAt, restoredAt;
         private int w, h;
         private float k = 1;
@@ -109,7 +110,16 @@ public class SettingsActivity extends Activity {
             @Override public void run() {
                 if (!running) return;
                 state = HomeMode.state(getContext());
-                if (!state.optString("busy").isEmpty()) pendingAt = 0;
+                if (!state.optString("busy").isEmpty()) {
+                    pendingAt = 0;
+                    long now = SystemClock.uptimeMillis();
+                    if (now >= nextRecoveryCheck) {
+                        ModeJob.schedule(getContext(), ModeJob.RECOVER, null, 0);
+                        nextRecoveryCheck = now + 30_000;
+                    }
+                } else {
+                    nextRecoveryCheck = 0;
+                }
                 invalidate();
                 handler.postDelayed(this, 500);
             }
@@ -181,8 +191,12 @@ public class SettingsActivity extends Activity {
             return !state.optString("busy").isEmpty() || (pendingAt != 0 && SystemClock.uptimeMillis() - pendingAt < 10_000);
         }
 
+        private boolean restoring() {
+            return state.optBoolean("pendingRestore") || state.optBoolean("homeReverted");
+        }
+
         private boolean freeActive() {
-            return HomeMode.FREE.equals(state.optString("mode")) && !state.optBoolean("homeReverted");
+            return HomeMode.needsRestore(state);
         }
 
         private int rowCount() {
@@ -218,7 +232,9 @@ public class SettingsActivity extends Activity {
         private void drawMain(Canvas c, float seconds) {
             boolean working = busy();
             String busyText = state.optString("busy");
-            String mode = freeActive() ? "TVos" : Ui.tr("Original", "Original");
+            String mode = restoring()
+                    ? Ui.tr("Restaurar", "Restore", "Restaurar")
+                    : freeActive() ? "TVos" : Ui.tr("Original", "Original");
             String[] labels = {Ui.tr("Início", "Home Screen"), Ui.tr("Tela de Descanso", "Screensaver"), Ui.tr("Ajustes da TV", "TV Settings", "Ajustes de la TV"),
                     Ui.tr("Restaurar apps do Início", "Restore Home Apps")};
             String[] values = {working ? "" : mode, Ui.tr("Ver agora", "Preview"), "", restoreValue()};
@@ -324,7 +340,7 @@ public class SettingsActivity extends Activity {
             c.drawText(Ui.tr("Início", "Home Screen"), LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
             String[][] options = {{"TVos", Ui.tr("Sem anúncios, com a tela de descanso nova", "No ads, with the new screensaver")},
                     {"Original", Ui.tr("O Início de fábrica da TV", "The TV's factory home screen")}};
-            int current = freeActive() ? 0 : 1;
+            int current = restoring() ? -1 : freeActive() ? 0 : 1;
             for (int i = 0; i < 2; i++) {
                 float y = (LIST_TOP + 20 + i * (CHOICE_H + ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + CHOICE_H * k);
@@ -452,7 +468,7 @@ public class SettingsActivity extends Activity {
             } else if (focus == 0) {
                 if (busy()) return;
                 screen = HOME_CHOICE;
-                focus = freeActive() ? 0 : 1;
+                focus = !restoring() && freeActive() ? 0 : 1;
             } else if (focus == 1) {
                 pause();
                 activity.showPreview();

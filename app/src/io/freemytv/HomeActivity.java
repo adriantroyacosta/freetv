@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -25,7 +26,10 @@ public class HomeActivity extends Activity {
             HomeMode.requestRevertHome(this);
             TextView t = new TextView(this);
             t.setText(Ui.tr("O Início do TVos teve um problema.\nVoltando para o Início original da TV…",
-                    "The TVos home screen ran into a problem.\nGoing back to the TV's original home screen…"));
+                    "The TVos home screen ran into a problem.\nGoing back to the TV's original home screen…")
+                    + "\n\n" + Ui.tr("OK para tentar de novo. Voltar abre as configurações da TV.",
+                    "Press OK to retry or Back to open TV settings.",
+                    "Pulsa OK para reintentar o Atrás para abrir los ajustes de la TV."));
             t.setTextColor(Color.WHITE);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
             t.setGravity(Gravity.CENTER);
@@ -55,13 +59,35 @@ public class HomeActivity extends Activity {
         if (home != null) home.reset();
     }
 
+    @Override protected void onStop() {
+        super.onStop();
+        // Never reuse the emergency screen after a successful recovery and a new activation.
+        if (home == null) finish();
+    }
+
     @Override protected void onDestroy() {
         if (home != null) home.destroy();
         super.onDestroy();
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (home != null && home.onKey(event)) return true;
+        if (home == null) {
+            int key = event.getKeyCode();
+            boolean retry = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER;
+            if (retry || key == KeyEvent.KEYCODE_BACK) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                    if (retry) HomeMode.requestRevertHome(this);
+                    else {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_SETTINGS));
+                        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                            AppLog.w("TV settings unavailable: " + e);
+                        }
+                    }
+                }
+                return true;
+            }
+        } else if (home.onKey(event)) return true;
         return super.dispatchKeyEvent(event);
     }
 }
