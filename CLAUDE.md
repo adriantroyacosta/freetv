@@ -3,9 +3,9 @@
 A home screen for TVs that replaces the stock one. Plain Android apps in Java, built without Gradle by `build.sh`.
 There are two versions, and only two, of the same home screen:
 
-- **TVos** (`./build.sh` → `FreeMyTV.apk`, package `io.freemytv`): Google TV and Android TV, Android 12+. With a
+- **TVos** (`./build.sh` → `TVos.apk`, package `io.tvos`): Google TV and Android TV, Android 12+. With a
   settings app that switches between TVos and the TV's original home screen.
-- **TVos Lite** (`./build.sh lite` → `FreeMyTVLite.apk`, package `io.freemytv.lite`): Fire TV sticks and Android TV
+- **TVos Lite** (`./build.sh lite` → `TVosLite.apk`, package `io.tvos.lite`): Fire TV sticks and Android TV
   boxes, Android 5.1+. It turns nothing off: uninstalling it is the way back.
 
 The website is in `docs/`: static HTML, CSS and JS, no build step. A push to `main` that changes it publishes it to
@@ -25,9 +25,9 @@ before you do it, and let them do the taps on the TV.
    - Linux: OpenJDK 17, Android's command-line tools and adb from the package manager, then the same `sdkmanager` line.
    - Windows: WSL, then as on Linux.
 3. **Settings:** `./build.sh` creates `config.properties` the first time. Everything in it is optional.
-4. **Build:** `./build.sh` → `FreeMyTV.apk`. Keep `freemytv.keystore`: updates must be signed with the same key.
+4. **Build:** `./build.sh` → `TVos.apk`. Keep `tvos.keystore`: updates must be signed with the same key.
 5. **Install:** `adb connect <IP>:5555`. The TV asks *Allow USB debugging?*: tell them to accept and tick *Always
-   allow*. Then `adb install -r FreeMyTV.apk`. On TCL, also `adb shell appops set io.freemytv AUTO_START allow`:
+   allow*. Then `adb install -r TVos.apk`. On TCL, also `adb shell appops set io.tvos AUTO_START allow`:
    TCL's `TclAppBoot` blocks background jobs by default, so the switch (and the watchdog) never run. The log shows
    `forbid bind service ... ModeJob`.
 6. **Tell them what the switch does** before they make it: the home screen and screensaver change, a short list of
@@ -35,17 +35,17 @@ before you do it, and let them do the taps on the TV.
    shortcut buttons belong to the stock home screen (TCL: Netflix, YouTube, Prime), so they rest while TVos is on.
 7. **They switch on the TV:** *TVos* → *Home Screen* → *TVos*. The app uses the TV's own ADB on
    127.0.0.1 with its own key, so the TV asks once more to allow debugging. Don't switch modes from the computer.
-8. **Check:** `adb logcat -s FreeMyTV` shows what the switch did.
+8. **Check:** `adb logcat -s TVos` shows what the switch did.
 
 ### TVos Lite
 
-`./build.sh lite`, `adb install -r FreeMyTVLite.apk`, then:
+`./build.sh lite`, `adb install -r TVosLite.apk`, then:
 
-- **Fire TV:** `adb shell pm grant io.freemytv.lite android.permission.READ_LOGS`, and they open *TVos* once. Fire OS
+- **Fire TV:** `adb shell pm grant io.tvos.lite android.permission.READ_LOGS`, and they open *TVos* once. Fire OS
   allows no other home screen, so it reads Amazon's home log lines and covers it with an overlay (see `HomeButton`).
   Written for Fire OS 5; on newer ones check that the log line it waits for (`HOME_PRESS`) still exists.
 - **TV box:** they open *TVos* once, press Home, and choose *TVos* → *Always*.
-- **Check:** `adb logcat -s FreeMyTV FreeMyTVLite`.
+- **Check:** `adb logcat -s TVos TVosLite`.
 
 ## Adapting it to another TV
 
@@ -66,7 +66,7 @@ Then, in the code:
   remote and Bluetooth pairing, setup, updates, system UI. When in doubt, protect it.
 - `Device.SHELF` and `Device.HIDDEN`: the home screen's apps, apps to hide from All Apps.
 - `TvInputs.LIVE_TV_APPS`: the brand's live TV app.
-- Build, install, have them switch on the TV, read `adb logcat -s FreeMyTV`, then have them switch back to
+- Build, install, have them switch on the TV, read `adb logcat -s TVos`, then have them switch back to
   *Original* once and confirm everything returned.
 
 TVs that don't run Google TV or Android TV (Samsung, LG and others): the way is a Google TV streamer on HDMI

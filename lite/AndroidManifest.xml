@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- TVos Lite: the same home screen for Fire TV sticks and Android TV boxes (Android 5.1+). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.freemytv.lite"
+    package="io.tvos.lite"
     android:versionCode="1"
     android:versionName="1.0">
 
@@ -55,8 +55,8 @@
         <service
             android:name=".HomeButton$Keeper"
             android:permission="android.permission.BIND_JOB_SERVICE"
-            android:exported="true" />
-        <receiver android:name=".HomeButton$Boot">
+            android:exported="false" />
+        <receiver android:name=".HomeButton$Boot" android:exported="false">
             <!-- Fire OS hands BOOT_COMPLETED to each app in turn, and on this stick plain priority waited 2.5 min. -->
             <intent-filter android:priority="999">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

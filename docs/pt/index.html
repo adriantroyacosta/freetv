@@ -13,15 +13,15 @@
   </script>
   <title>TVos — uma tela inicial rápida e sem anúncios para a Google TV</title>
   <meta name="description" content="Uma tela inicial sem anúncios para Google TV, Android TV e Fire TV. Organize seus apps com o controle remoto e deixe seus favoritos à mão.">
-  <link rel="canonical" href="https://freemytv.io/pt/">
-  <link rel="alternate" hreflang="en" href="https://freemytv.io/">
-  <link rel="alternate" hreflang="pt-BR" href="https://freemytv.io/pt/">
-  <link rel="alternate" hreflang="x-default" href="https://freemytv.io/">
+  <link rel="canonical" href="https://adriantroyacosta.github.io/freetv/pt/">
+  <link rel="alternate" hreflang="en" href="https://adriantroyacosta.github.io/freetv/">
+  <link rel="alternate" hreflang="pt-BR" href="https://adriantroyacosta.github.io/freetv/pt/">
+  <link rel="alternate" hreflang="x-default" href="https://adriantroyacosta.github.io/freetv/">
   <meta name="theme-color" content="#F5F5F7">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
   <meta property="og:locale:alternate" content="en_US">
-  <meta property="og:url" content="https://freemytv.io/pt/">
+  <meta property="og:url" content="https://adriantroyacosta.github.io/freetv/pt/">
   <meta property="og:title" content="TVos">
   <meta property="og:description" content="Uma tela inicial sem anúncios para Google TV, Android TV e Fire TV. Organize seus apps com o controle remoto e deixe seus favoritos à mão.">
   <meta name="twitter:card" content="summary">
@@ -156,9 +156,9 @@
               <div class="code"><code>git clone https://github.com/adriantroyacosta/freetv &amp;&amp; cd freetv &amp;&amp; ./build.sh</code><button class="copy-btn" type="button" aria-label="Copiar comando">Copiar</button></div>
             </li>
             <li><b>Instalar:</b>
-              <div class="code"><code>adb connect 192.168.1.50:5555 &amp;&amp; adb install -r FreeMyTV.apk</code><button class="copy-btn" type="button" aria-label="Copiar comando">Copiar</button></div>
+              <div class="code"><code>adb connect 192.168.1.50:5555 &amp;&amp; adb install -r TVos.apk</code><button class="copy-btn" type="button" aria-label="Copiar comando">Copiar</button></div>
               Nas TVs TCL, libere também o funcionamento em segundo plano (a TCL bloqueia por padrão):
-              <div class="code"><code>adb shell appops set io.freemytv AUTO_START allow</code><button class="copy-btn" type="button" aria-label="Copiar comando">Copiar</button></div>
+              <div class="code"><code>adb shell appops set io.tvos AUTO_START allow</code><button class="copy-btn" type="button" aria-label="Copiar comando">Copiar</button></div>
             </li>
             <li><b>Na TV:</b> abra <em>TVos</em> → <em>Início</em> → <em>TVos</em>.</li>
           </ol>
@@ -169,7 +169,7 @@
     <section class="section faq" id="faq">
       <div class="head" data-reveal><h2>Perguntas frequentes</h2></div>
       <div class="qs">
-        <details><summary>Como instalo o Lite?</summary><p>Compile com <code>./build.sh lite</code> e instale <code>FreeMyTVLite.apk</code>. O Fire TV precisa de uma permissão adicional. <a href="https://github.com/adriantroyacosta/freetv#install">Veja as instruções por aparelho</a>.</p></details>
+        <details><summary>Como instalo o Lite?</summary><p>Compile com <code>./build.sh lite</code> e instale <code>TVosLite.apk</code>. O Fire TV precisa de uma permissão adicional. <a href="https://github.com/adriantroyacosta/freetv#install">Veja as instruções por aparelho</a>.</p></details>
         <details><summary>Como volto ao início anterior?</summary><p>Escolha TVos → Início → Original antes de desinstalar. Mantenha a depuração ativa até concluir a restauração. Após três falhas em cinco minutos, o TVos tenta restaurar as configurações anteriores automaticamente. No Lite, desinstale o app.</p></details>
         <details><summary>O que muda na TV?</summary><p>O TVos altera o Início e o protetor de tela. Desativa apps selecionados, como YouTube Music, Play Games e alguns apps do fabricante. Alguns atalhos do controle podem deixar de funcionar.</p></details>
         <details><summary>Quais idiomas estão disponíveis?</summary><p>Inglês, espanhol e português.</p></details>

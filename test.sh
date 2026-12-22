@@ -4,6 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 BIN="${JAVA_HOME:+$JAVA_HOME/bin/}"
 rm -rf out/test && mkdir -p out/test
-"${BIN}javac" -d out/test core/src/io/freemytv/ShelfOrder.java app/src/io/freemytv/ModePlan.java tests/io/freemytv/*.java
-"${BIN}java" -ea -cp out/test io.freemytv.ModePlanTest
-"${BIN}java" -ea -cp out/test io.freemytv.ShelfOrderTest
+"${BIN}javac" -d out/test core/src/io/tvos/ShelfOrder.java app/src/io/tvos/ModePlan.java tests/io/tvos/*.java
+"${BIN}java" -ea -cp out/test io.tvos.ModePlanTest
+"${BIN}java" -ea -cp out/test io.tvos.ShelfOrderTest

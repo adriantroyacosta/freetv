@@ -14,7 +14,7 @@ A clock and your apps. Nothing else. Open source, one button to undo.
 |---|---|---|
 | For | Google TV and Android TV | Fire TV sticks and Android TV boxes |
 | Needs | Android 12 or newer | Android 5.1 or newer |
-| Build | `./build.sh` → `FreeMyTV.apk` (1 MB) | `./build.sh lite` → `FreeMyTVLite.apk` (0.1 MB) |
+| Build | `./build.sh` → `TVos.apk` (1 MB) | `./build.sh lite` → `TVosLite.apk` (0.1 MB) |
 | Home screen | The same | The same, without animations |
 | Live TV and HDMI inputs | Yes | No: sticks and boxes have none |
 | Settings screen, screensaver, promo apps turned off | Yes | No |
@@ -54,9 +54,9 @@ Or open the folder in [Claude Code](https://claude.com/claude-code) and say *"In
    ```bash
    ./build.sh
    adb connect 192.168.1.50:5555
-   adb install -r FreeMyTV.apk
+   adb install -r TVos.apk
    ```
-   On TCL TVs, also let it run in the background: `adb shell appops set io.freemytv AUTO_START allow`
+   On TCL TVs, also let it run in the background: `adb shell appops set io.tvos AUTO_START allow`
 3. **On the TV**, open *TVos* → *Home Screen* → *TVos*, and accept the debugging prompt (tick *Always allow*). Leave debugging on: TVos uses it to switch and to free memory.
 
 ### TVos Lite on a Fire TV stick
@@ -66,19 +66,19 @@ Or open the folder in [Claude Code](https://claude.com/claude-code) and say *"In
    ```bash
    ./build.sh lite
    adb connect 192.168.1.50:5555
-   adb install -r FreeMyTVLite.apk
-   adb shell pm grant io.freemytv.lite android.permission.READ_LOGS
+   adb install -r TVosLite.apk
+   adb shell pm grant io.tvos.lite android.permission.READ_LOGS
    ```
 3. **On the Fire TV**, open *TVos* once. From then on the Home button opens it. Fire OS allows no other home screen, so TVos Lite covers Amazon's; this was written for Fire OS 5 and may not work on newer versions.
 
 ### TVos Lite on a TV box
 
-1. Turn on debugging as on Google TV, then `./build.sh lite`, `adb connect` and `adb install -r FreeMyTVLite.apk`.
+1. Turn on debugging as on Google TV, then `./build.sh lite`, `adb connect` and `adb install -r TVosLite.apk`.
 2. **On the box**, open *TVos* once, press Home and choose *TVos* → *Always*.
 
 ## Going back
 
-- **TVos:** *TVos* → *Home Screen* → *Original*. Keep debugging enabled until the previous home screen, screensaver and apps are restored. After three crashes in five minutes or an interrupted switch, TVos attempts recovery automatically. If the connection fails, check debugging and select *Original* again before uninstalling. Older versions did not record custom screensavers or which apps were already disabled. For an existing installation, check those settings after the first restore.
+- **TVos:** *TVos* → *Home Screen* → *Original*. Keep debugging enabled until the previous home screen, screensaver and apps are restored. After three crashes in five minutes or an interrupted switch, TVos attempts recovery automatically. If the connection fails, check debugging and select *Original* again before uninstalling.
 - **TVos Lite:** uninstall it.
 
 ## Settings
@@ -94,12 +94,12 @@ In `config.properties`, created by the first build. All optional:
 | `input_names` | TVos: your names for the HDMI inputs, like `1:Nintendo,3:PS5` | the TV's |
 | `disable_assistant` | Also turn off Google Assistant (TVos only) | `false` |
 
-Changed something? Build and install again. Keep `freemytv.keystore`: updates are signed with it.
+Changed something? Build and install again. Keep `tvos.keystore`: updates are signed with it.
 
 ## What TVos changes
 
 - It becomes the home screen and the screensaver (a clock that moves every minute).
-- It turns off, without uninstalling: the stock home screen and screensaver, Google TV's recovery home, Play Games, YouTube Music, and the promo, demo and store apps of Sony and TCL (`DEBLOAT` in [`HomeMode.java`](app/src/io/freemytv/HomeMode.java)).
+- It turns off, without uninstalling: the stock home screen and screensaver, Google TV's recovery home, Play Games, YouTube Music, and the promo, demo and store apps of Sony and TCL (`DEBLOAT` in [`HomeMode.java`](app/src/io/tvos/HomeMode.java)).
 - Picture, sound, inputs, remote pairing, Google services and the Play Store are on a protected list (`PROTECTED` in the same file), checked before every change.
 
 TVos Lite turns nothing off.
@@ -116,7 +116,7 @@ No accounts, no analytics, no tracking, and no internet: neither version talks t
 
 ## Credits
 
-- Built with [Claude Code](https://claude.com/claude-code), from [Free My TV](https://github.com/simbasjungles/free-my-tv).
+- Built with [Claude Code](https://claude.com/claude-code).
 - Icons: [Material Symbols](https://fonts.google.com/icons) (Apache 2.0). Font: [Inter](https://rsms.me/inter/) (SIL OFL 1.1).
 - Not affiliated with Google, Amazon, Sony, TCL or any streaming service. App names belong to their owners.
 
